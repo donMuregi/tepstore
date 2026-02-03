@@ -84,7 +84,7 @@ cp .env.example .env.local
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
+Open [http://localhost:3000](http://localhost:3000) for development, or visit [https://tepstore.africa](https://tepstore.africa) in production.
 
 ## Project Structure
 
@@ -140,20 +140,23 @@ tepstore/
 
 - [Frontend README](frontend/README.md) — Next.js setup and structure
 - [Backend README](backend/README.md) — Django API documentation
-- [Deployment Guide](backend/DEPLOYMENT.md) — cPanel deployment
+
 
 ## Environment Variables
 
 ### Backend (.env)
 ```env
-SECRET_KEY=your-secret-key
-DEBUG=True
-ALLOWED_HOSTS=localhost,127.0.0.1
+# Production
+SECRET_KEY=your-secure-secret-key
+DEBUG=False
+ALLOWED_HOSTS=tepstore.africa,www.tepstore.africa
+DATABASE_URL=mysql://user:pass@localhost/tepstore
 ```
 
 ### Frontend (.env.local)
 ```env
-NEXT_PUBLIC_API_URL=http://localhost:8000/api
+# Production
+NEXT_PUBLIC_API_URL=https://tepstore.africa/api
 ```
 
 ## Development
@@ -172,12 +175,12 @@ cd frontend && npm run dev
 
 ### Test Accounts
 
-Create via Django admin at `http://localhost:8000/admin/`
+Create via Django admin at `https://tepstore.africa/admin/`
 
 ## Deployment
 
-- **Frontend:** Deploy to Vercel or any Node.js hosting
-- **Backend:** Deploy to cPanel with Python support (see [DEPLOYMENT.md](backend/DEPLOYMENT.md))
+- **Frontend:** Deployed at [https://tepstore.africa](https://tepstore.africa)
+- **Backend:** Deployed at [https://tepstore.africa/api](https://tepstore.africa/api)
 
 ## Tech Stack
 
