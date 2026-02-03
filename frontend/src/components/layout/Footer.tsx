@@ -38,7 +38,7 @@ export default function Footer() {
           <div className="col-span-2 md:col-span-4 lg:col-span-1 mb-8 lg:mb-0">
             <Link href="/" className="flex items-center gap-2 mb-4">
               <Image 
-                src="/tepstore logo.png" 
+                src="/tepstore-logo.png" 
                 alt="TepStore" 
                 width={150} 
                 height={50}

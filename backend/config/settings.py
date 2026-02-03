@@ -9,11 +9,15 @@ import os
 # Load .env file and override any existing environment variables
 load_dotenv(override=True)
 
-# PyMySQL as MySQL driver (no compilation required)
+# PyMySQL as MySQL driver (only needed for MySQL, not SQLite)
 # Must set version_info before install_as_MySQLdb for Django compatibility
-import pymysql
-pymysql.version_info = (2, 2, 4, "final", 0)
-pymysql.install_as_MySQLdb()
+if os.getenv('DB_NAME'):
+    try:
+        import pymysql
+        pymysql.version_info = (2, 2, 4, "final", 0)
+        pymysql.install_as_MySQLdb()
+    except ImportError:
+        pass
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -110,6 +114,34 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
+# ============ CACHING ============
+# File-based cache for cPanel hosting (persists across restarts)
+CACHES = {
+    'default': {
+        'BACKEND': 'django.core.cache.backends.filebased.FileBasedCache',
+        'LOCATION': BASE_DIR / 'cache',
+        'TIMEOUT': 300,  # Default 5 minutes
+        'OPTIONS': {
+            'MAX_ENTRIES': 1000,  # Maximum cached items
+        },
+    }
+}
+
+# Cache timeouts for different content types (in seconds)
+CACHE_TIMEOUTS = {
+    'hero_slides': 600,      # 10 minutes - rarely changes
+    'products': 300,         # 5 minutes - moderate changes
+    'categories': 1800,      # 30 minutes - rarely changes
+    'brands': 1800,          # 30 minutes - rarely changes
+    'employers': 3600,       # 1 hour - rarely changes
+    'banks': 3600,           # 1 hour - rarely changes
+    'schools': 1800,         # 30 minutes - moderate changes
+    'education_boards': 1800, # 30 minutes - rarely changes
+    'tablets': 600,          # 10 minutes - moderate changes
+    'bundles': 600,          # 10 minutes - moderate changes
+    'policies': 3600,        # 1 hour - rarely changes
+}
+
 # ============ SECURITY SETTINGS ============
 
 # CORS settings - Restrict to specific origins only
@@ -179,11 +211,11 @@ REST_FRAMEWORK = {
         'rest_framework.throttling.UserRateThrottle',
     ],
     'DEFAULT_THROTTLE_RATES': {
-        'anon': '100/hour',      # Anonymous users: 100 requests per hour
-        'user': '1000/hour',     # Authenticated users: 1000 requests per hour
-        'login': '5/minute',     # Login attempts: 5 per minute
-        'register': '10/hour',   # Registration: 10 per hour
-        'sensitive': '20/hour',  # Sensitive operations: 20 per hour
+        'anon': '1000/hour',      # Anonymous users: 1000 requests per hour
+        'user': '10000/hour',     # Authenticated users: 10000 requests per hour
+        'login': '20/minute',     # Login attempts: 20 per minute
+        'register': '100/hour',   # Registration: 100 per hour
+        'sensitive': '500/hour',  # Sensitive operations: 500 per hour
     },
     
     # Exception handling

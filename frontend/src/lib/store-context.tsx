@@ -1,7 +1,11 @@
 'use client';
 
-import { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import { createContext, useContext, useState, useEffect, ReactNode, useCallback, Suspense } from 'react';
 import { Cart, User, cartAPI, authAPI } from '@/lib/api';
+import dynamic from 'next/dynamic';
+
+// Dynamically import the AffiliateTracker to avoid SSR issues
+const AffiliateTracker = dynamic(() => import('@/components/AffiliateTracker'), { ssr: false });
 
 interface StoreContextType {
   // Cart
@@ -140,6 +144,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         logout,
       }}
     >
+      <Suspense fallback={null}>
+        <AffiliateTracker />
+      </Suspense>
       {children}
     </StoreContext.Provider>
   );

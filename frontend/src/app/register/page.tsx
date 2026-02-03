@@ -207,26 +207,6 @@ export default function RegisterPage() {
               )}
             </div>
 
-            {/* Salaried Employee */}
-            <div className="bg-blue-50 rounded-xl p-4 border border-blue-100">
-              <div className="flex items-start">
-                <input
-                  type="checkbox"
-                  checked={form.isSalariedEmployee}
-                  onChange={(e) => setForm({ ...form, isSalariedEmployee: e.target.checked })}
-                  className="w-5 h-5 mt-0.5 text-blue-600 border-gray-300 rounded focus:ring-blue-500"
-                />
-                <div className="ml-3">
-                  <label className="font-medium text-gray-900">
-                    Are you a salaried employee?
-                  </label>
-                  <p className="text-sm text-gray-600 mt-1">
-                    Check this if you work for an organization and receive a regular salary.
-                  </p>
-                </div>
-              </div>
-            </div>
-
             {/* Terms */}
             <div className="flex items-start">
               <input

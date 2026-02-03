@@ -3,307 +3,282 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
-import { educationAPI, EducationBoard, ClassroomPackage, EducationTablet, Fundraiser } from '@/lib/api';
+import { educationAPI, EducationBoard, EducationTablet } from '@/lib/api';
 import { 
-  AcademicCapIcon, 
-  HeartIcon,
+  UserIcon,
+  BuildingLibraryIcon,
+  ArrowRightIcon,
+  ArrowLeftIcon,
   DeviceTabletIcon,
-  SparklesIcon,
-  ArrowRightIcon
+  TvIcon,
 } from '@heroicons/react/24/outline';
 
-export default function EducationPage() {
-  const [boards, setBoards] = useState<EducationBoard[]>([]);
-  const [packages, setPackages] = useState<ClassroomPackage[]>([]);
-  const [tablets, setTablets] = useState<EducationTablet[]>([]);
-  const [fundraisers, setFundraisers] = useState<Fundraiser[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<'boards' | 'tablets'>('boards');
+// Profile types for education
+const profileTypes = [
+  { 
+    id: 'parent', 
+    name: 'Parent / Guardian', 
+    description: 'Get a tablet for your child\'s education',
+    icon: UserIcon 
+  },
+  { 
+    id: 'school', 
+    name: 'School / Institution', 
+    description: 'Equip your classrooms with smart technology',
+    icon: BuildingLibraryIcon 
+  },
+];
 
+export default function EducationPage() {
+  const [currentStep, setCurrentStep] = useState(1);
+  const [profileType, setProfileType] = useState<string | null>(null);
+  const [tablets, setTablets] = useState<EducationTablet[]>([]);
+  const [boards, setBoards] = useState<EducationBoard[]>([]);
+  const [loading, setLoading] = useState(false);
+
+  // Load products when profile type is selected
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [boardsRes, packagesRes, tabletsRes, fundraisersRes] = await Promise.all([
-          educationAPI.getBoards(),
-          educationAPI.getPackages(),
-          educationAPI.getTablets(),
-          educationAPI.getFundraisers(),
-        ]);
-        setBoards(boardsRes.results || []);
-        setPackages(packagesRes.results || []);
-        setTablets(tabletsRes.results || []);
-        setFundraisers(fundraisersRes.results || []);
-      } catch (error) {
-        console.error('Error fetching data:', error);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchData();
-  }, []);
+    if (profileType) {
+      const fetchProducts = async () => {
+        setLoading(true);
+        try {
+          const [tabletsRes, boardsRes] = await Promise.all([
+            educationAPI.getTablets(),
+            educationAPI.getBoards(),
+          ]);
+          setTablets(tabletsRes.results || []);
+          setBoards(boardsRes.results || []);
+        } catch (error) {
+          console.error('Error fetching products:', error);
+        } finally {
+          setLoading(false);
+        }
+      };
+      fetchProducts();
+    }
+  }, [profileType]);
 
   const formatPrice = (price: string) => {
-    return new Intl.NumberFormat('en-US', {
+    return new Intl.NumberFormat('en-KE', {
       style: 'currency',
-      currency: 'USD',
+      currency: 'KES',
+      minimumFractionDigits: 0,
     }).format(parseFloat(price));
   };
 
-  return (
-    <div className="bg-gray-50 min-h-screen">
-      {/* Hero Section */}
-      <section className="bg-gradient-to-br from-orange-500 to-red-500 text-white py-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center max-w-3xl mx-auto">
-            <h1 className="text-4xl md:text-5xl font-bold mb-6">
-              Empowering Education Through Technology
-            </h1>
-            <p className="text-xl text-orange-100 mb-8">
-              Smart boards for classrooms and tablets for students. Support schools through fundraising or purchase directly.
-            </p>
-          </div>
-        </div>
-      </section>
+  // Handle profile selection
+  const handleProfileSelect = (type: string) => {
+    setProfileType(type);
+    setCurrentStep(2);
+  };
 
-      {/* Main Options */}
-      <section className="py-12 -mt-8">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid md:grid-cols-2 gap-6">
-            {/* Board Sponsorship */}
-            <div className="bg-white rounded-2xl shadow-xl p-8">
-              <div className="mb-6">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">Single Board Sponsorship</h2>
-                <p className="text-gray-600">Contribute to buy a smart board for your previous school</p>
-              </div>
-              
-              <p className="text-gray-600 mb-6">
-                Alumni can start fundraisers to collect contributions from fellow alumni. 
-                Donate in preset amounts: $20, $30, $50, $100, $200, $300, $500, or $1000.
-              </p>
-
-              <div className="flex flex-wrap gap-2 mb-6">
-                {[20, 30, 50, 100, 200, 300, 500, 1000].map((amount) => (
-                  <span key={amount} className="px-3 py-1 bg-orange-50 text-orange-700 rounded-full text-sm font-medium">
-                    ${amount}
-                  </span>
-                ))}
-              </div>
-
-              <Link
-                href="/education/start-fundraiser"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-orange-600 text-white font-medium rounded-xl hover:bg-orange-700 transition-all"
-              >
-                Start a Fundraiser
-                <ArrowRightIcon className="w-4 h-4" />
-              </Link>
+  // Render Banner
+  const renderBanner = () => (
+    <section className="bg-gradient-to-br from-orange-500 via-orange-600 to-red-600 text-white py-16 lg:py-20">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="text-center max-w-3xl mx-auto">
+          <h1 className="text-4xl md:text-5xl font-bold mb-6">
+            Empowering Education Through Technology
+          </h1>
+          <p className="text-xl text-orange-100 mb-4">
+            Transform learning with our range of educational tablets and interactive classroom solutions.
+          </p>
+          <div className="flex flex-wrap justify-center gap-4 mt-8">
+            <div className="bg-white/20 backdrop-blur-sm rounded-xl px-6 py-3">
+              <DeviceTabletIcon className="w-8 h-8 mx-auto mb-2" />
+              <span className="text-sm font-medium">Student Tablets</span>
             </div>
-
-            {/* Classroom Package */}
-            <div className="bg-white rounded-2xl shadow-xl p-8">
-              <div className="mb-6">
-                <h2 className="text-2xl font-bold text-gray-900 mb-2">Classroom Package</h2>
-                <p className="text-gray-600">2 smart boards + professional installation</p>
-              </div>
-              
-              <p className="text-gray-600 mb-6">
-                Complete classroom setup with two smart boards and professional installation included. 
-                Perfect for schools looking to modernize their teaching infrastructure.
-              </p>
-
-              <ul className="space-y-2 mb-6">
-                <li className="flex items-center gap-2 text-gray-700">
-                  <span className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">✓</span>
-                  2 Smart Boards
-                </li>
-                <li className="flex items-center gap-2 text-gray-700">
-                  <span className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">✓</span>
-                  Professional Installation
-                </li>
-                <li className="flex items-center gap-2 text-gray-700">
-                  <span className="w-5 h-5 bg-green-100 rounded-full flex items-center justify-center">✓</span>
-                  1 Year Warranty
-                </li>
-              </ul>
-
-              <Link
-                href="/education/packages"
-                className="inline-flex items-center gap-2 px-6 py-3 bg-red-600 text-white font-medium rounded-xl hover:bg-red-700 transition-all"
-              >
-                View Packages
-                <ArrowRightIcon className="w-4 h-4" />
-              </Link>
+            <div className="bg-white/20 backdrop-blur-sm rounded-xl px-6 py-3">
+              <TvIcon className="w-8 h-8 mx-auto mb-2" />
+              <span className="text-sm font-medium">Interactive Screens</span>
             </div>
           </div>
         </div>
-      </section>
+      </div>
+    </section>
+  );
 
-      {/* Active Fundraisers */}
-      {fundraisers.length > 0 && (
-        <section className="py-12 bg-white">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex justify-between items-center mb-8">
-              <h2 className="text-2xl font-bold text-gray-900">Active Fundraisers</h2>
-              <Link href="/education/fundraisers" className="text-orange-600 font-medium hover:text-orange-700">
-                View All →
-              </Link>
+  // Render Step 1: Profile Selection
+  const renderProfileSelection = () => (
+    <div className="max-w-3xl mx-auto py-12 px-4">
+      <div className="text-center mb-12">
+        <h2 className="text-3xl font-bold text-gray-900 mb-4">
+          Who are you?
+        </h2>
+        <p className="text-lg text-gray-600">
+          Select your profile to see the right products and financing options
+        </p>
+      </div>
+
+      <div className="grid md:grid-cols-2 gap-6">
+        {profileTypes.map((type) => (
+          <button
+            key={type.id}
+            onClick={() => handleProfileSelect(type.id)}
+            className="group bg-white rounded-2xl p-8 border-2 border-gray-100 hover:border-orange-500 hover:shadow-xl transition-all text-left"
+          >
+            <div className="flex flex-col items-center text-center">
+              <div className="w-20 h-20 bg-orange-50 rounded-2xl flex items-center justify-center group-hover:bg-orange-100 transition-colors mb-4">
+                <type.icon className="w-10 h-10 text-orange-600" />
+              </div>
+              <h3 className="text-xl font-bold text-gray-900 mb-2">{type.name}</h3>
+              <p className="text-gray-600 mb-4">{type.description}</p>
+              <span className="inline-flex items-center gap-2 text-orange-600 font-medium group-hover:gap-3 transition-all">
+                Continue <ArrowRightIcon className="w-4 h-4" />
+              </span>
             </div>
-            
-            <div className="grid md:grid-cols-3 gap-6">
-              {fundraisers.slice(0, 3).map((fundraiser) => (
-                <Link
-                  key={fundraiser.id}
-                  href={`/education/fundraisers/${fundraiser.share_link}`}
-                  className="bg-gray-50 rounded-xl p-6 hover:shadow-lg transition-all"
-                >
-                  <h3 className="font-semibold text-gray-900 mb-2">{fundraiser.school_name}</h3>
-                  <p className="text-sm text-gray-600 mb-4">{fundraiser.school_location}</p>
-                  
-                  {/* Progress Bar */}
-                  <div className="mb-4">
-                    <div className="flex justify-between text-sm mb-1">
-                      <span className="text-gray-600">Progress</span>
-                      <span className="font-medium text-orange-600">{fundraiser.progress_percentage.toFixed(0)}%</span>
-                    </div>
-                    <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                      <div 
-                        className="h-full bg-gradient-to-r from-orange-500 to-red-500 rounded-full"
-                        style={{ width: `${Math.min(fundraiser.progress_percentage, 100)}%` }}
-                      />
-                    </div>
-                  </div>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
 
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-600">Raised: ${parseFloat(fundraiser.current_amount).toLocaleString()}</span>
-                    <span className="text-gray-600">Goal: ${parseFloat(fundraiser.target_amount).toLocaleString()}</span>
-                  </div>
-                </Link>
-              ))}
-            </div>
+  // Render Product Catalogue
+  const renderCatalogue = () => (
+    <div className="py-12 px-4">
+      <div className="max-w-7xl mx-auto">
+        {/* Back Button */}
+        <button 
+          onClick={() => { setCurrentStep(1); setProfileType(null); }}
+          className="inline-flex items-center gap-2 text-gray-600 hover:text-orange-600 mb-8 transition-colors"
+        >
+          <ArrowLeftIcon className="w-4 h-4" />
+          Back to Profile Selection
+        </button>
+
+        {/* Profile Badge */}
+        <div className="text-center mb-8">
+          <span className="inline-flex items-center gap-2 bg-orange-50 text-orange-700 px-4 py-2 rounded-full text-sm font-medium">
+            {profileType === 'parent' ? <UserIcon className="w-4 h-4" /> : <BuildingLibraryIcon className="w-4 h-4" />}
+            {profileType === 'parent' ? 'Parent / Guardian' : 'School / Institution'}
+          </span>
+        </div>
+
+        {loading ? (
+          <div className="flex justify-center py-20">
+            <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-orange-600"></div>
           </div>
-        </section>
-      )}
-
-      {/* Tablets Section */}
-      <section className="py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-gray-900 mb-4">Educational Tablets</h2>
-            <p className="text-lg text-gray-600 max-w-2xl mx-auto">
-              Equip your students with quality tablets. Available with pre-installed educational software 
-              including Mwalimu Masomo Platform and Knox Guard.
-            </p>
-          </div>
-
-          {loading ? (
-            <div className="grid md:grid-cols-3 gap-6">
-              {[...Array(3)].map((_, i) => (
-                <div key={i} className="bg-white rounded-2xl p-6 animate-pulse">
-                  <div className="aspect-square bg-gray-200 rounded-xl mb-4" />
-                  <div className="h-6 bg-gray-200 rounded mb-2" />
-                  <div className="h-4 bg-gray-200 rounded w-2/3" />
+        ) : (
+          <>
+            {/* Tablets Section - Always shown */}
+            <section className="mb-12">
+              <div className="flex items-center gap-3 mb-6">
+                <DeviceTabletIcon className="w-8 h-8 text-orange-600" />
+                <h2 className="text-2xl font-bold text-gray-900">Educational Tablets</h2>
+              </div>
+              
+              {tablets.length === 0 ? (
+                <div className="bg-white rounded-2xl p-8 text-center">
+                  <DeviceTabletIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                  <p className="text-gray-500">No tablets available at the moment</p>
                 </div>
-              ))}
-            </div>
-          ) : tablets.length > 0 ? (
-            <>
-              <div className="grid md:grid-cols-3 gap-6">
-                {tablets.slice(0, 3).map((tablet) => (
-                  <div key={tablet.id} className="bg-white rounded-lg shadow-lg overflow-hidden hover:shadow-xl transition-shadow">
-                    <div className="aspect-w-16 aspect-h-9 bg-gray-200">
-                      <div className="flex items-center justify-center h-64 bg-gradient-to-br from-orange-100 to-red-100">
+              ) : (
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+                  {tablets.map((tablet) => (
+                    <Link
+                      key={tablet.id}
+                      href={`/education/product/${tablet.slug}?type=tablet`}
+                      className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all border border-gray-100 hover:border-orange-200"
+                    >
+                      <div className="aspect-square relative bg-gradient-to-br from-orange-50 to-red-50 flex items-center justify-center overflow-hidden">
                         {tablet.image ? (
                           <Image
                             src={tablet.image}
                             alt={tablet.name}
-                            width={300}
-                            height={300}
-                            className="w-full h-full object-contain"
+                            fill
+                            className="object-contain p-4 group-hover:scale-105 transition-transform"
                           />
                         ) : (
-                          <DeviceTabletIcon className="h-32 w-32 text-orange-400" />
+                          <DeviceTabletIcon className="w-24 h-24 text-orange-200" />
                         )}
                       </div>
-                    </div>
-                    
-                    <div className="p-6">
-                      <div className="flex items-center gap-2 mb-2">
-                        <span className="px-2 py-1 bg-blue-100 text-blue-700 text-xs font-medium rounded">
-                          {tablet.brand}
-                        </span>
-                        <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded">
-                          {tablet.size}
-                        </span>
-                      </div>
-                      <h3 className="text-2xl font-bold text-gray-900 mb-2">{tablet.name}</h3>
-                      <p className="text-gray-600 text-sm mb-3 line-clamp-2">{tablet.description}</p>
-                      <p className="text-3xl font-bold text-orange-600 mb-4">
-                        KSH {parseFloat(tablet.price).toLocaleString()}
-                      </p>
-
-                      {tablet.specifications && tablet.specifications.trim().length > 0 && (
-                        <div className="mb-4">
-                          <div 
-                            className="text-sm text-gray-600 line-clamp-3"
-                            dangerouslySetInnerHTML={{ __html: tablet.specifications }}
-                          />
+                      <div className="p-4">
+                        <p className="text-xs text-orange-600 font-medium mb-1">{tablet.brand}</p>
+                        <h3 className="font-semibold text-gray-900 mb-2 group-hover:text-orange-600 transition-colors line-clamp-2">
+                          {tablet.name}
+                        </h3>
+                        <p className="text-sm text-gray-500 mb-3">{tablet.size}</p>
+                        <div className="flex items-center justify-between">
+                          <span className="text-lg font-bold text-gray-900">{formatPrice(tablet.price)}</span>
+                          <span className="text-orange-600 text-sm font-medium group-hover:translate-x-1 transition-transform">
+                            View →
+                          </span>
                         </div>
-                      )}
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </section>
 
-                      <Link
-                        href={`/education/tablets/${tablet.slug}`}
-                        className="block w-full py-3 bg-gradient-to-r from-orange-600 to-red-600 text-white text-center font-semibold rounded-lg hover:from-orange-700 hover:to-red-700 transition-all"
-                      >
-                        View Details
-                      </Link>
-                    </div>
+            {/* Interactive Screens - Only for Schools */}
+            {profileType === 'school' && (
+              <section>
+                <div className="flex items-center gap-3 mb-6">
+                  <TvIcon className="w-8 h-8 text-orange-600" />
+                  <h2 className="text-2xl font-bold text-gray-900">Interactive Screens & Smart Boards</h2>
+                </div>
+                
+                {boards.length === 0 ? (
+                  <div className="bg-white rounded-2xl p-8 text-center">
+                    <TvIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
+                    <p className="text-gray-500">No interactive screens available at the moment</p>
                   </div>
-                ))}
-              </div>
+                ) : (
+                  <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {boards.map((board) => (
+                      <Link
+                        key={board.id}
+                        href={`/education/product/${board.slug}?type=board`}
+                        className="group bg-white rounded-2xl overflow-hidden shadow-sm hover:shadow-xl transition-all border border-gray-100 hover:border-orange-200"
+                      >
+                        <div className="aspect-video relative bg-gradient-to-br from-orange-50 to-red-50 flex items-center justify-center overflow-hidden">
+                          {board.image ? (
+                            <Image
+                              src={board.image}
+                              alt={board.name}
+                              fill
+                              className="object-contain p-4 group-hover:scale-105 transition-transform"
+                            />
+                          ) : (
+                            <TvIcon className="w-24 h-24 text-orange-200" />
+                          )}
+                        </div>
+                        <div className="p-4">
+                          <h3 className="font-semibold text-gray-900 mb-2 group-hover:text-orange-600 transition-colors line-clamp-2">
+                            {board.name}
+                          </h3>
+                          <p className="text-sm text-gray-500 mb-3 line-clamp-2">{board.description}</p>
+                          <div className="flex items-center justify-between">
+                            <span className="text-lg font-bold text-gray-900">{formatPrice(board.price)}</span>
+                            <span className="text-orange-600 text-sm font-medium group-hover:translate-x-1 transition-transform">
+                              View →
+                            </span>
+                          </div>
+                          {board.installation_included && (
+                            <p className="text-xs text-green-600 mt-2">✓ Installation included</p>
+                          )}
+                        </div>
+                      </Link>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
 
-              <div className="text-center mt-8">
-                <Link
-                  href="/education/tablets"
-                  className="inline-flex items-center gap-2 px-8 py-4 bg-gradient-to-r from-orange-600 to-red-600 text-white font-semibold rounded-xl hover:from-orange-700 hover:to-red-700 transition-all shadow-lg"
-                >
-                  View All Tablets
-                  <ArrowRightIcon className="w-5 h-5" />
-                </Link>
-                <p className="text-gray-500 text-sm mt-4">
-                  Bulk discounts available • Flexible payment plans • Pre-loaded educational software
-                </p>
-              </div>
-            </>
-          ) : (
-            <div className="text-center py-16 bg-white rounded-2xl">
-              <DeviceTabletIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
-              <p className="text-gray-500 text-lg">Tablets coming soon</p>
-              <p className="text-gray-400 mt-2">Contact us for availability</p>
-            </div>
-          )}
-        </div>
-      </section>
+  return (
+    <div className="bg-gray-50 min-h-screen">
+      {/* Banner - Always visible */}
+      {renderBanner()}
 
-      {/* Software Partners */}
-      <section className="py-12 bg-white">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-2xl font-bold text-center text-gray-900 mb-8">
-            Pre-installed Educational Software
-          </h2>
-          <div className="grid md:grid-cols-4 gap-6">
-            {[
-              { name: 'Mwalimu Masomo Platform', desc: 'Complete learning management system' },
-              { name: 'Knox Guard', desc: 'Device security and management' },
-              { name: 'Google Classroom', desc: 'Collaborative learning tools' },
-              { name: 'Educational Apps', desc: 'Curated learning applications' },
-            ].map((software) => (
-              <div key={software.name} className="bg-gray-50 rounded-xl p-6 text-center">
-                <h3 className="font-semibold text-gray-900 mb-2">{software.name}</h3>
-                <p className="text-gray-600 text-sm">{software.desc}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
+      {/* Step Content */}
+      {currentStep === 1 && renderProfileSelection()}
+      {currentStep === 2 && renderCatalogue()}
     </div>
   );
 }

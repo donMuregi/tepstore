@@ -38,23 +38,29 @@ export default function MSMEProductPage({ params }: Props) {
   const [applicationType, setApplicationType] = useState<'individual' | 'chama' | 'corporate'>('individual');
   const [applicationStep, setApplicationStep] = useState(1);
   const [employerNotListed, setEmployerNotListed] = useState(false);
-  const [applicationData, setApplicationData] = useState({
-    full_name: '',
-    id_number: '',
-    kra_pin: '',
-    // Employer / Bank selection
-    employer_id: '',
-    bank_id: '',
-    employer_name: '', // For "Other" employer
-    // For Chama/Corporate
-    organization_name: '',
-    registration_number: '',
-    certificate_file: null as File | null,
-    // Delivery info
-    phone: '',
-    email: '',
-    town: '',
-    address: '',
+  const [applicationData, setApplicationData] = useState(() => {
+    // Check localStorage for saved agent code from affiliate link
+    const savedAgentCode = typeof window !== 'undefined' ? localStorage.getItem('affiliate_code') || '' : '';
+    return {
+      full_name: '',
+      id_number: '',
+      kra_pin: '',
+      // Employer / Bank selection
+      employer_id: '',
+      bank_id: '',
+      employer_name: '', // For "Other" employer
+      // For Chama/Corporate
+      organization_name: '',
+      registration_number: '',
+      certificate_file: null as File | null,
+      // Delivery info
+      phone: '',
+      email: '',
+      town: '',
+      address: '',
+      // Agent attribution
+      agent_code: savedAgentCode,
+    };
   });
   const [submitting, setSubmitting] = useState(false);
   const [applicationResult, setApplicationResult] = useState<{
@@ -130,6 +136,11 @@ export default function MSMEProductPage({ params }: Props) {
       formData.append('full_name', applicationData.full_name);
       formData.append('id_number', applicationData.id_number);
       formData.append('kra_pin', applicationData.kra_pin);
+      
+      // Agent attribution
+      if (applicationData.agent_code) {
+        formData.append('agent_code', applicationData.agent_code);
+      }
       
       // Handle employer/bank selection for individual
       if (applicationType === 'individual') {
@@ -333,6 +344,23 @@ export default function MSMEProductPage({ params }: Props) {
                 </p>
               </div>
             )}
+
+            {/* Agent Code Field */}
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-gray-700">
+                Agent Code (Optional)
+              </label>
+              <input
+                type="text"
+                value={applicationData.agent_code}
+                onChange={(e) => setApplicationData({ ...applicationData, agent_code: e.target.value.toUpperCase() })}
+                className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 bg-white text-gray-900"
+                placeholder="Enter agent code if referred (e.g., TEP-ABC123)"
+              />
+              <p className="text-xs text-gray-500">
+                If a TEP agent referred you, enter their code here
+              </p>
+            </div>
 
             {/* Apply Button */}
             <button
@@ -595,6 +623,23 @@ export default function MSMEProductPage({ params }: Props) {
                         </div>
                       </>
                     )}
+
+                    {/* Agent Code Field */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-1">
+                        Agent Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={applicationData.agent_code}
+                        onChange={(e) => setApplicationData({ ...applicationData, agent_code: e.target.value.toUpperCase() })}
+                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-blue-500 bg-white text-gray-900"
+                        placeholder="Enter agent code if referred (e.g., TEP-ABC123)"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        If a TEP agent referred you, enter their code here
+                      </p>
+                    </div>
                   </div>
 
                   <div className="mt-6 flex gap-3">

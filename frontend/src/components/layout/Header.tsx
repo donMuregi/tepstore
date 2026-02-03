@@ -11,22 +11,13 @@ import {
   Bars3Icon, 
   XMarkIcon,
   MagnifyingGlassIcon,
-  ChevronDownIcon,
   CheckCircleIcon
 } from '@heroicons/react/24/outline';
 
 const navigation = [
   { name: 'Home', href: '/' },
-  { 
-    name: 'Financing', 
-    href: '/financing',
-    hasDropdown: true,
-    children: [
-      { name: 'Financing', href: '/financing' },
-      { name: 'BNPL', href: '/bnpl' },
-      { name: 'Education', href: '/education' },
-    ]
-  },
+  { name: 'Business Devices', href: '/msme' },
+  { name: 'Education', href: '/education' },
   { name: 'Telco Contracts', href: '/telco-contracts' },
   { name: 'Online Exclusive', href: '/shop' },
 ];
@@ -79,7 +70,7 @@ export default function Header() {
           <div className="flex-shrink-0">
             <Link href="/" className="flex items-center gap-2">
               <Image 
-                src="/tepstore logo.png" 
+                src="/tepstore-logo.png" 
                 alt="TepStore" 
                 width={150} 
                 height={50}
@@ -91,33 +82,13 @@ export default function Header() {
           {/* Desktop Navigation */}
           <div className="hidden lg:flex lg:gap-x-6">
             {navigation.map((item) => (
-              item.hasDropdown ? (
-                <div key={item.name} className="relative group">
-                  <button className="flex items-center gap-1 text-sm font-medium text-gray-700 hover:text-blue-600 transition-colors">
-                    {item.name}
-                    <ChevronDownIcon className="w-4 h-4" />
-                  </button>
-                  <div className="absolute left-0 mt-2 w-48 bg-white rounded-lg shadow-lg py-1 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all border border-gray-100 z-50">
-                    {item.children?.map((child) => (
-                      <Link
-                        key={child.name}
-                        href={child.href}
-                        className="block px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-                      >
-                        {child.name}
-                      </Link>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  className="text-sm font-medium text-gray-700 hover:text-blue-600 transition-colors"
-                >
-                  {item.name}
-                </Link>
-              )
+              <Link
+                key={item.name}
+                href={item.href}
+                className="text-sm font-medium text-gray-700 hover:text-blue-600 transition-colors"
+              >
+                {item.name}
+              </Link>
             ))}
           </div>
 
@@ -282,32 +253,14 @@ export default function Header() {
 
             <div className="py-4">
               {navigation.map((item) => (
-                item.hasDropdown ? (
-                  <div key={item.name} className="border-b border-gray-100">
-                    <div className="px-6 py-3 text-base font-medium text-gray-500">
-                      {item.name}
-                    </div>
-                    {item.children?.map((child) => (
-                      <Link
-                        key={child.name}
-                        href={child.href}
-                        className="block px-8 py-3 text-base font-medium text-gray-700 hover:bg-gray-50"
-                        onClick={() => setMobileMenuOpen(false)}
-                      >
-                        {child.name}
-                      </Link>
-                    ))}
-                  </div>
-                ) : (
-                  <Link
-                    key={item.name}
-                    href={item.href}
-                    className="block px-6 py-3 text-base font-medium text-gray-700 hover:bg-gray-50"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    {item.name}
-                  </Link>
-                )
+                <Link
+                  key={item.name}
+                  href={item.href}
+                  className="block px-6 py-3 text-base font-medium text-gray-700 hover:bg-gray-50"
+                  onClick={() => setMobileMenuOpen(false)}
+                >
+                  {item.name}
+                </Link>
               ))}
             </div>
 

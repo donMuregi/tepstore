@@ -40,6 +40,8 @@ export default function ClassroomPackagesPage() {
     organization_address: '',
     // Payment plan
     months: 12,
+    // Agent referral
+    agent_code: typeof window !== 'undefined' ? localStorage.getItem('affiliate_code') || '' : '',
   });
   
   // School search state
@@ -137,6 +139,7 @@ export default function ClassroomPackagesPage() {
       registration_number: '',
       organization_address: '',
       months: 12,
+      agent_code: localStorage.getItem('affiliate_code') || '',
     });
   };
 
@@ -514,6 +517,22 @@ export default function ClassroomPackagesPage() {
                         />
                       </>
                     )}
+
+                    {/* Agent Referral Code */}
+                    <div className="pt-4 border-t border-gray-200">
+                      <label className="block text-sm font-medium text-gray-700 mb-2">Agent Referral Code</label>
+                      <input
+                        type="text"
+                        placeholder="e.g. TEP-AG-123456"
+                        value={applicationData.agent_code}
+                        onChange={(e) => setApplicationData({ ...applicationData, agent_code: e.target.value.toUpperCase() })}
+                        className="w-full px-4 py-3 border border-gray-200 rounded-xl bg-white text-gray-900 font-mono"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">Were you referred by a TEP Agent? Enter their code here.</p>
+                      {applicationData.agent_code && (
+                        <p className="text-sm text-green-600 mt-1">✓ Agent code will be applied</p>
+                      )}
+                    </div>
                   </div>
 
                   <div className="flex gap-3">

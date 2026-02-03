@@ -179,7 +179,7 @@ export default function FundraiserPage({ params }: Props) {
                       <input
                         type="text"
                         required
-                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent text-gray-900 bg-white"
                         placeholder="Enter your name"
                       />
                     </div>
@@ -191,7 +191,7 @@ export default function FundraiserPage({ params }: Props) {
                       <input
                         type="email"
                         required
-                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent text-gray-900 bg-white"
                         placeholder="your@email.com"
                       />
                     </div>
@@ -203,7 +203,7 @@ export default function FundraiserPage({ params }: Props) {
                       <input
                         type="tel"
                         required
-                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent text-gray-900 bg-white"
                         placeholder="+254 700 000 000"
                       />
                     </div>
@@ -214,7 +214,7 @@ export default function FundraiserPage({ params }: Props) {
                       </label>
                       <textarea
                         rows={3}
-                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent"
+                        className="w-full px-4 py-3 border border-gray-300 rounded-xl focus:ring-2 focus:ring-orange-500 focus:border-transparent text-gray-900 bg-white"
                         placeholder="Leave a message of support..."
                       />
                     </div>

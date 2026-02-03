@@ -5,8 +5,18 @@ import Link from 'next/link';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store-context';
-import { ordersAPI, Order } from '@/lib/api';
-import { ArrowLeftIcon, ShoppingBagIcon, TruckIcon, CheckCircleIcon, ClockIcon } from '@heroicons/react/24/outline';
+import { ordersAPI, financingAPI, dlightAPI, Order, FinancingApplication, DLightApplication } from '@/lib/api';
+import { 
+  ArrowLeftIcon, 
+  ShoppingBagIcon, 
+  TruckIcon, 
+  CheckCircleIcon, 
+  ClockIcon,
+  DevicePhoneMobileIcon,
+  BriefcaseIcon,
+  AcademicCapIcon,
+  PhoneIcon,
+} from '@heroicons/react/24/outline';
 
 // Helper function to get full image URL
 const getImageUrl = (imagePath: string | null | undefined) => {
@@ -18,13 +28,19 @@ const getImageUrl = (imagePath: string | null | undefined) => {
 const getStatusColor = (status: string) => {
   switch (status.toLowerCase()) {
     case 'delivered':
+    case 'completed':
+    case 'approved':
+    case 'confirmed':
       return 'bg-green-100 text-green-700';
     case 'shipped':
     case 'in_transit':
-      return 'bg-blue-100 text-blue-700';
     case 'processing':
+    case 'bank_review':
+      return 'bg-blue-100 text-blue-700';
+    case 'pending':
       return 'bg-yellow-100 text-yellow-700';
     case 'cancelled':
+    case 'rejected':
       return 'bg-red-100 text-red-700';
     default:
       return 'bg-gray-100 text-gray-700';
@@ -34,6 +50,9 @@ const getStatusColor = (status: string) => {
 const getStatusIcon = (status: string) => {
   switch (status.toLowerCase()) {
     case 'delivered':
+    case 'completed':
+    case 'approved':
+    case 'confirmed':
       return <CheckCircleIcon className="w-4 h-4" />;
     case 'shipped':
     case 'in_transit':
@@ -43,11 +62,38 @@ const getStatusIcon = (status: string) => {
   }
 };
 
+const formatStatus = (status: string) => {
+  return status.charAt(0).toUpperCase() + status.slice(1).replace('_', ' ');
+};
+
+// Combined order type
+interface CombinedOrder {
+  id: string;
+  type: 'shop' | 'financing' | 'education' | 'telco' | 'dlight';
+  orderType: string;
+  deviceName: string;
+  deviceImage: string | null;
+  status: string;
+  amount: string;
+  date: string;
+  details: Record<string, unknown>;
+}
+
 export default function OrdersPage() {
   const router = useRouter();
   const { isAuthenticated, token } = useStore();
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<CombinedOrder[]>([]);
   const [loading, setLoading] = useState(true);
+  const [activeTab, setActiveTab] = useState<'all' | 'shop' | 'financing' | 'education' | 'telco' | 'dlight'>('all');
+
+  // Handle tab from URL query parameter
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const tab = params.get('tab');
+    if (tab === 'shop' || tab === 'msme' || tab === 'education' || tab === 'telco' || tab === 'dlight') {
+      setActiveTab(tab === 'msme' ? 'financing' : tab as typeof activeTab);
+    }
+  }, []);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -55,20 +101,128 @@ export default function OrdersPage() {
       return;
     }
 
-    const fetchOrders = async () => {
+    const fetchAllOrders = async () => {
       try {
+        const combinedOrders: CombinedOrder[] = [];
+
         if (token) {
-          const data = await ordersAPI.getAll(token);
-          setOrders(data.results || []);
+          // Fetch regular shop orders
+          try {
+            const shopOrders = await ordersAPI.getAll(token);
+            (shopOrders.results || []).forEach((order: Order) => {
+              combinedOrders.push({
+                id: order.order_id,
+                type: 'shop',
+                orderType: 'Shop Order',
+                deviceName: order.items?.[0]?.product?.name || 'Multiple Items',
+                deviceImage: order.items?.[0]?.product?.image || null,
+                status: order.status,
+                amount: order.total,
+                date: order.created_at,
+                details: order as unknown as Record<string, unknown>,
+              });
+            });
+          } catch (e) {
+            console.error('Error fetching shop orders:', e);
+          }
+
+          // Fetch MSME financing applications
+          try {
+            const msmeApps = await financingAPI.getMSMEApplications(token);
+            msmeApps.forEach((app: FinancingApplication) => {
+              combinedOrders.push({
+                id: app.application_id,
+                type: 'financing',
+                orderType: 'MSME Financing',
+                deviceName: app.product?.name || 'Business Device',
+                deviceImage: app.product?.image || null,
+                status: app.status,
+                amount: app.product?.current_price || '0',
+                date: app.created_at,
+                details: app as unknown as Record<string, unknown>,
+              });
+            });
+          } catch (e) {
+            console.error('Error fetching MSME applications:', e);
+          }
+
+          // Fetch Education financing applications
+          try {
+            const educationApps = await financingAPI.getEducationApplications(token);
+            educationApps.forEach((app: FinancingApplication) => {
+              const eduDetails = app.education_product_details;
+              combinedOrders.push({
+                id: app.application_id,
+                type: 'education',
+                orderType: 'Education Financing',
+                deviceName: eduDetails?.name || app.product?.name || 'Education Product',
+                deviceImage: eduDetails?.image || app.product?.image || null,
+                status: app.status,
+                amount: eduDetails?.price || app.product?.current_price || '0',
+                date: app.created_at,
+                details: app as unknown as Record<string, unknown>,
+              });
+            });
+          } catch (e) {
+            console.error('Error fetching education applications:', e);
+          }
+
+          // Fetch Telco contract applications
+          try {
+            const telcoApps = await financingAPI.getTelcoApplications(token);
+            telcoApps.forEach((app: FinancingApplication) => {
+              combinedOrders.push({
+                id: app.application_id,
+                type: 'telco',
+                orderType: 'Telco Contract',
+                deviceName: app.product?.name || 'Telco Bundle',
+                deviceImage: app.product?.image || null,
+                status: app.status,
+                amount: app.product?.current_price || '0',
+                date: app.created_at,
+                details: app as unknown as Record<string, unknown>,
+              });
+            });
+          } catch (e) {
+            console.error('Error fetching telco applications:', e);
+          }
+
+          // Fetch D.light applications
+          try {
+            const dlightApps = await dlightAPI.getMyApplications(token);
+            dlightApps.forEach((app: DLightApplication) => {
+              combinedOrders.push({
+                id: app.application_id,
+                type: 'dlight',
+                orderType: 'D.light Financing',
+                deviceName: app.device?.name || 'D.light Device',
+                deviceImage: app.device?.image || null,
+                status: app.status,
+                amount: app.device?.price || '0',
+                date: app.created_at,
+                details: app as unknown as Record<string, unknown>,
+              });
+            });
+          } catch (e) {
+            console.error('Error fetching D.light applications:', e);
+          }
         }
+
+        // Sort by date (newest first)
+        combinedOrders.sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime());
+        setOrders(combinedOrders);
       } catch (error) {
         console.error('Error fetching orders:', error);
       } finally {
         setLoading(false);
       }
     };
-    fetchOrders();
+    fetchAllOrders();
   }, [isAuthenticated, token, router]);
+
+  const filteredOrders = activeTab === 'all'
+    ? orders 
+    : orders.filter(o => o.type === activeTab);
 
   if (loading) {
     return (
@@ -102,36 +256,60 @@ export default function OrdersPage() {
           Back to Account
         </Link>
 
-        <h1 className="text-2xl font-bold text-gray-900 mb-6">My Orders</h1>
+        <h1 className="text-2xl font-bold text-gray-900 mb-6">My Orders & Applications</h1>
 
-        {orders.length === 0 ? (
+        {/* Tabs */}
+        <div className="flex gap-2 mb-6 overflow-x-auto pb-2">
+          {[
+            { key: 'all', label: 'All' },
+            { key: 'shop', label: 'Shop' },
+            { key: 'financing', label: 'MSME' },
+            { key: 'education', label: 'Education' },
+            { key: 'telco', label: 'Telco' },
+            { key: 'dlight', label: 'D.light' },
+          ].map((tab) => (
+            <button
+              key={tab.key}
+              onClick={() => setActiveTab(tab.key as typeof activeTab)}
+              className={`px-4 py-2 rounded-full text-sm font-medium whitespace-nowrap transition-colors ${
+                activeTab === tab.key
+                  ? 'bg-red-600 text-white'
+                  : 'bg-white text-gray-600 hover:bg-gray-100'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {filteredOrders.length === 0 ? (
           <div className="bg-white rounded-2xl shadow-sm p-8 text-center">
             <ShoppingBagIcon className="w-16 h-16 text-gray-300 mx-auto mb-4" />
             <h2 className="text-xl font-medium text-gray-900 mb-2">No orders yet</h2>
-            <p className="text-gray-500 mb-6">When you place an order, it will appear here.</p>
+            <p className="text-gray-500 mb-6">When you place an order or apply for financing, it will appear here.</p>
             <Link
               href="/shop"
-              className="inline-flex items-center gap-2 px-6 py-3 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700 transition-colors"
+              className="inline-flex items-center gap-2 px-6 py-3 bg-red-600 text-white font-medium rounded-xl hover:bg-red-700 transition-colors"
             >
               Start Shopping
             </Link>
           </div>
         ) : (
           <div className="space-y-4">
-            {orders.map((order) => (
-              <div key={order.id} className="bg-white rounded-2xl shadow-sm overflow-hidden">
+            {filteredOrders.map((order) => (
+              <div key={`${order.type}-${order.id}`} className="bg-white rounded-2xl shadow-sm overflow-hidden">
                 {/* Order Header */}
                 <div className="bg-gray-50 px-6 py-4 border-b border-gray-100">
                   <div className="flex flex-wrap items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                       <div>
-                        <p className="text-sm text-gray-500">Order ID</p>
-                        <p className="font-semibold text-gray-900">{order.order_id}</p>
+                        <p className="text-xs text-gray-500 uppercase tracking-wider">{order.orderType}</p>
+                        <p className="font-semibold text-gray-900 text-sm">{order.id.substring(0, 8)}...</p>
                       </div>
                       <div className="hidden sm:block border-l border-gray-200 pl-4">
                         <p className="text-sm text-gray-500">Date</p>
                         <p className="font-medium text-gray-900">
-                          {new Date(order.created_at).toLocaleDateString('en-KE', {
+                          {new Date(order.date).toLocaleDateString('en-KE', {
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric'
@@ -141,55 +319,42 @@ export default function OrdersPage() {
                     </div>
                     <div className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium ${getStatusColor(order.status)}`}>
                       {getStatusIcon(order.status)}
-                      {order.status.charAt(0).toUpperCase() + order.status.slice(1).replace('_', ' ')}
+                      {formatStatus(order.status)}
                     </div>
                   </div>
                 </div>
 
-                {/* Order Items */}
+                {/* Order Content */}
                 <div className="p-6">
-                  <div className="space-y-4">
-                    {order.items?.map((item) => (
-                      <div key={item.id} className="flex gap-4">
-                        <div className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0">
-                          {item.product?.image && (
-                            <Image
-                              src={getImageUrl(item.product.image) || '/placeholder.png'}
-                              alt={item.product?.name || 'Product'}
-                              width={64}
-                              height={64}
-                              className="w-full h-full object-cover"
-                            />
-                          )}
-                        </div>
-                        <div className="flex-1 min-w-0">
-                          <p className="font-medium text-gray-900 truncate">
-                            {item.product?.name || 'Product'}
-                          </p>
-                          {item.variant && (
-                            <p className="text-sm text-gray-500">{item.variant.name}</p>
-                          )}
-                          <p className="text-sm text-gray-500">Qty: {item.quantity}</p>
-                        </div>
-                        <div className="text-right">
-                          <p className="font-semibold text-gray-900">
-                            Ksh {parseFloat(item.total_price).toLocaleString()}
-                          </p>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-
-                  {/* Order Total */}
-                  <div className="mt-4 pt-4 border-t border-gray-100 flex justify-between items-center">
-                    <div>
-                      <p className="text-sm text-gray-500">Delivery to</p>
-                      <p className="text-gray-900">{order.town}</p>
+                  <div className="flex gap-4">
+                    <div className="w-16 h-16 bg-gray-100 rounded-lg overflow-hidden flex-shrink-0 flex items-center justify-center">
+                      {order.deviceImage ? (
+                        <Image
+                          src={getImageUrl(order.deviceImage) || '/placeholder.png'}
+                          alt={order.deviceName}
+                          width={64}
+                          height={64}
+                          className="w-full h-full object-cover"
+                        />
+                      ) : order.type === 'dlight' ? (
+                        <DevicePhoneMobileIcon className="w-8 h-8 text-gray-400" />
+                      ) : order.type === 'financing' ? (
+                        <BriefcaseIcon className="w-8 h-8 text-gray-400" />
+                      ) : order.type === 'education' ? (
+                        <AcademicCapIcon className="w-8 h-8 text-gray-400" />
+                      ) : order.type === 'telco' ? (
+                        <PhoneIcon className="w-8 h-8 text-gray-400" />
+                      ) : (
+                        <ShoppingBagIcon className="w-8 h-8 text-gray-400" />
+                      )}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium text-gray-900 truncate">{order.deviceName}</p>
+                      <p className="text-sm text-gray-500">{order.orderType}</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm text-gray-500">Total</p>
-                      <p className="text-xl font-bold text-gray-900">
-                        Ksh {parseFloat(order.total).toLocaleString()}
+                      <p className="font-semibold text-gray-900">
+                        Ksh {parseFloat(order.amount).toLocaleString()}
                       </p>
                     </div>
                   </div>

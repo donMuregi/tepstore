@@ -1,4 +1,5 @@
 import logging
+from django.utils import timezone
 from rest_framework import status, generics
 from rest_framework.views import APIView
 from rest_framework.response import Response
@@ -62,6 +63,29 @@ class RegisterView(generics.CreateAPIView):
         try:
             user = serializer.save()
             token, _ = Token.objects.get_or_create(user=user)
+            
+            # Check if this email matches any existing lead and convert it
+            from store.models import TepLead
+            matching_lead = TepLead.objects.filter(
+                contact_email__iexact=email,
+                status__in=['new', 'contacted', 'qualified', 'negotiation']
+            ).first()
+            
+            if matching_lead:
+                # Mark lead as converted
+                matching_lead.status = 'closed_won'
+                matching_lead.closed_date = timezone.now()
+                matching_lead.save()
+                
+                # Store agent attribution on user profile for future orders
+                from accounts.models import UserProfile
+                profile, created = UserProfile.objects.get_or_create(user=user)
+                profile.referred_by_agent_tep_id = matching_lead.agent_tep_id
+                profile.lead_id = matching_lead.lead_id
+                profile.save()
+                
+                security_logger.info(f"Lead {matching_lead.lead_id} converted for user {user.username}")
+            
             security_logger.info(f"User registered successfully: {user.username} from IP: {ip}")
             return Response({
                 'success': True,
@@ -168,6 +192,7 @@ class LogoutView(APIView):
 class ProfileView(generics.RetrieveUpdateAPIView):
     serializer_class = UserSerializer
     permission_classes = [IsAuthenticated]
+    authentication_classes = [TokenAuthentication]
 
     def get_object(self):
         return self.request.user

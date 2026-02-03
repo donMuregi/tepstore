@@ -21,6 +21,7 @@ interface DeliveryForm {
   town: string;
   address: string;
   notes: string;
+  agent_code: string;
 }
 
 export default function CheckoutPage() {
@@ -39,6 +40,7 @@ export default function CheckoutPage() {
     town: '',
     address: '',
     notes: '',
+    agent_code: '',
   });
 
   const [errors, setErrors] = useState<Partial<DeliveryForm>>({});
@@ -62,6 +64,11 @@ export default function CheckoutPage() {
         // Pre-fill email if user is logged in
         if (user?.email) {
           setForm(prev => ({ ...prev, email: user.email || '' }));
+        }
+        // Pre-fill agent code from localStorage (from affiliate link)
+        const savedAgentCode = localStorage.getItem('affiliate_code');
+        if (savedAgentCode) {
+          setForm(prev => ({ ...prev, agent_code: savedAgentCode }));
         }
       } catch (error) {
         console.error('Error fetching cart:', error);
@@ -119,6 +126,7 @@ export default function CheckoutPage() {
         phone: form.phone_number,
         town: form.town,
         address: form.address,
+        agent_code: form.agent_code || '',
       };
       
       const order = await ordersAPI.create(orderData, token || undefined);
@@ -364,6 +372,27 @@ export default function CheckoutPage() {
                     Pay with M-Pesa or cash when your order arrives
                   </p>
                 </div>
+              </div>
+
+              {/* Agent Referral Code */}
+              <div className="bg-white rounded-2xl p-6 shadow-sm">
+                <h2 className="text-lg font-bold text-gray-900 mb-4">Agent Referral Code</h2>
+                <p className="text-sm text-gray-600 mb-4">
+                  Were you referred by a TEP Agent? Enter their code here.
+                </p>
+                <input
+                  type="text"
+                  value={form.agent_code}
+                  onChange={(e) => setForm({ ...form, agent_code: e.target.value.toUpperCase() })}
+                  className="w-full px-4 py-3 rounded-xl border border-gray-200 focus:ring-2 focus:ring-blue-500 focus:border-transparent bg-white text-gray-900 font-mono"
+                  placeholder="e.g. TEP-AG-123456"
+                />
+                {form.agent_code && (
+                  <p className="text-sm text-green-600 mt-2 flex items-center gap-1">
+                    <ShieldCheckIcon className="w-4 h-4" />
+                    Agent code will be applied to your order
+                  </p>
+                )}
               </div>
             </div>
 

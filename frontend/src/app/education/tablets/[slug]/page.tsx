@@ -56,24 +56,30 @@ export default function TabletDetailPage() {
   const [banks, setBanks] = useState<Bank[]>([]);
   const [employerNotListed, setEmployerNotListed] = useState(false);
   
-  const [applicationData, setApplicationData] = useState({
-    // Contact info
-    full_name: '',
-    phone: '',
-    email: '',
-    // KYC
-    id_number: '',
-    kra_pin: '',
-    // School/Organization info
-    organization_name: '',
-    registration_number: '',
-    organization_address: '',
-    // Employer/Bank for individuals
-    employer_id: '',
-    bank_id: '',
-    employer_name: '',
-    // Payment plan
-    months: 12,
+  const [applicationData, setApplicationData] = useState(() => {
+    // Check localStorage for saved agent code from affiliate link
+    const savedAgentCode = typeof window !== 'undefined' ? localStorage.getItem('affiliate_code') || '' : '';
+    return {
+      // Contact info
+      full_name: '',
+      phone: '',
+      email: '',
+      // KYC
+      id_number: '',
+      kra_pin: '',
+      // School/Organization info
+      organization_name: '',
+      registration_number: '',
+      organization_address: '',
+      // Employer/Bank for individuals
+      employer_id: '',
+      bank_id: '',
+      employer_name: '',
+      // Payment plan
+      months: 12,
+      // Agent attribution
+      agent_code: savedAgentCode,
+    };
   });
   
   // School search state
@@ -242,6 +248,7 @@ export default function TabletDetailPage() {
         application_type: applicationType,
         software: selectedSoftware,
         ...applicationData,
+        agent_code: applicationData.agent_code || '',
         total_amount: getTotalPrice() * (1 + (applicationData.months === 12 ? 0.1 : 0.05)),
         monthly_payment: getMonthlyPayment(),
       };
@@ -743,6 +750,23 @@ export default function TabletDetailPage() {
                         )}
                       </div>
                     )}
+
+                    {/* Agent Code Field */}
+                    <div>
+                      <label className="block text-sm font-medium text-gray-700 mb-2">
+                        Agent Code (Optional)
+                      </label>
+                      <input
+                        type="text"
+                        value={applicationData.agent_code}
+                        onChange={(e) => setApplicationData({ ...applicationData, agent_code: e.target.value.toUpperCase() })}
+                        className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-orange-500 bg-white text-gray-900"
+                        placeholder="Enter agent code if referred (e.g., TEP-ABC123)"
+                      />
+                      <p className="text-xs text-gray-500 mt-1">
+                        If a TEP agent referred you, enter their code here
+                      </p>
+                    </div>
                   </div>
 
                   <div className="flex gap-3">

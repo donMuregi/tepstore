@@ -12,7 +12,8 @@ from .models import (
     EnterpriseBundle, EnterpriseOrder,
     EducationBoard, ClassroomPackage, Fundraiser, DonationAmount, Donation,
     EducationTablet, TabletSoftware, SchoolTabletOrder, SchoolTabletOrderItem,
-    Cart, CartItem, Order, OrderItem, HeroSlide, TradeInRequest, Employer, Bank, School, Policy
+    Cart, CartItem, Order, OrderItem, HeroSlide, TradeInRequest, Employer, Bank, School, Policy,
+    DLightDevice, Agent, Lead, Agency, AgentWallet, AgentTransaction, AgentActivityLog, AdminFeeConfig
 )
 
 
@@ -98,9 +99,9 @@ class ExcelUploadForm(forms.Form):
 
 @admin.register(Employer)
 class EmployerAdmin(admin.ModelAdmin):
-    list_display = ['name', 'code', 'contact_person', 'contact_email', 'is_active', 'created_at']
-    list_filter = ['is_active']
-    list_editable = ['is_active']
+    list_display = ['name', 'code', 'contact_person', 'contact_email', 'is_approved_for_checkoff', 'is_active', 'created_at']
+    list_filter = ['is_active', 'is_approved_for_checkoff']
+    list_editable = ['is_active', 'is_approved_for_checkoff']
     search_fields = ['name', 'code', 'contact_person']
     ordering = ['name']
     
@@ -114,7 +115,7 @@ class EmployerAdmin(admin.ModelAdmin):
             'fields': ('contact_person', 'contact_email', 'contact_phone')
         }),
         ('Settings', {
-            'fields': ('is_active',)
+            'fields': ('is_active', 'is_approved_for_checkoff')
         }),
     )
     
@@ -448,6 +449,32 @@ class EducationTabletAdmin(admin.ModelAdmin):
     list_editable = ['price', 'stock', 'is_active']
 
 
+@admin.register(DLightDevice)
+class DLightDeviceAdmin(admin.ModelAdmin):
+    list_display = ['name', 'model_number', 'price', 'monthly_payment', 'payment_duration', 'stock', 'is_featured', 'is_active']
+    list_filter = ['is_active', 'is_featured', 'payment_duration']
+    prepopulated_fields = {'slug': ('name',)}
+    list_editable = ['price', 'stock', 'is_featured', 'is_active']
+    search_fields = ['name', 'model_number', 'description']
+    ordering = ['-is_featured', '-created_at']
+    
+    fieldsets = (
+        ('Device Info', {
+            'fields': ('name', 'slug', 'model_number', 'description', 'specifications', 'image')
+        }),
+        ('Pricing & Payment', {
+            'fields': ('price', 'monthly_payment', 'payment_duration'),
+            'description': 'If monthly payment is not set, it will be calculated as price / duration'
+        }),
+        ('Inventory', {
+            'fields': ('stock',)
+        }),
+        ('Settings', {
+            'fields': ('is_active', 'is_featured')
+        }),
+    )
+
+
 @admin.register(TabletSoftware)
 class TabletSoftwareAdmin(admin.ModelAdmin):
     list_display = ['name', 'price', 'is_default']
@@ -524,6 +551,520 @@ class TradeInRequestAdmin(admin.ModelAdmin):
         }),
         ('Admin', {
             'fields': ('status', 'estimated_value', 'admin_notes')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+# ============================================================================
+#                           AGENT PORTAL
+# ============================================================================
+
+@admin.register(Agency)
+class AgencyAdmin(admin.ModelAdmin):
+    list_display = ['code', 'name', 'contact_person', 'contact_email', 'agent_count', 'is_active']
+    list_filter = ['is_active']
+    list_editable = ['is_active']
+    search_fields = ['name', 'code', 'contact_person']
+    ordering = ['name']
+    
+    def agent_count(self, obj):
+        return obj.agents.count()
+    agent_count.short_description = "Agents"
+
+
+@admin.register(Agent)
+class AgentAdmin(admin.ModelAdmin):
+    list_display = ['agent_id', 'full_name', 'phone', 'email', 'agency', 'zone', 'status', 'commission_rate', 'lead_count', 'total_commission', 'created_at']
+    list_filter = ['status', 'county', 'agency', 'zone', 'created_at']
+    search_fields = ['agent_id', 'full_name', 'phone', 'email', 'id_number']
+    list_editable = ['status', 'commission_rate']
+    readonly_fields = ['agent_id', 'created_at', 'updated_at', 'passport_photo_preview']
+    raw_id_fields = ['community_manager', 'agency']
+    actions = ['approve_agents', 'reject_agents', 'suspend_agents']
+    
+    fieldsets = (
+        ('Agent Information', {
+            'fields': ('agent_id', 'user', 'full_name', 'phone', 'email')
+        }),
+        ('KYC Documents', {
+            'fields': ('id_number', 'passport_photo', 'passport_photo_preview')
+        }),
+        ('Location', {
+            'fields': ('county', 'town')
+        }),
+        ('Assignment', {
+            'fields': ('community_manager', 'agency', 'zone'),
+            'description': 'Assign this agent to a Community Manager, Agency, and/or Zone'
+        }),
+        ('Status & Commission', {
+            'fields': ('status', 'commission_rate', 'rejection_reason', 'approval_date', 'approved_by')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+    
+    def passport_photo_preview(self, obj):
+        if obj.passport_photo:
+            return format_html('<img src="{}" width="150" />', obj.passport_photo.url)
+        return "No photo"
+    passport_photo_preview.short_description = "Passport Photo Preview"
+    
+    def lead_count(self, obj):
+        return obj.leads.count()
+    lead_count.short_description = "Leads"
+    
+    def total_commission(self, obj):
+        from django.db.models import Sum
+        result = obj.leads.filter(status='closed_won').aggregate(total=Sum('commission_earned'))
+        return f"KES {result['total'] or 0:,.2f}"
+    total_commission.short_description = "Total Commission"
+    
+    @admin.action(description="Approve selected agents")
+    def approve_agents(self, request, queryset):
+        from django.utils import timezone
+        from django.core.mail import send_mail
+        from django.conf import settings
+        
+        count = 0
+        for agent in queryset.filter(status='pending'):
+            agent.status = 'approved'
+            agent.approval_date = timezone.now()
+            agent.approved_by = request.user
+            agent.save()
+            count += 1
+            
+            # Send approval email
+            try:
+                send_mail(
+                    'Your TepStore Agent Application has been Approved!',
+                    f"""
+Dear {agent.full_name},
+
+Congratulations! Your agent application has been approved.
+
+Your Agent ID: {agent.agent_id}
+
+You can now log in to the Agent Portal and start onboarding customers.
+
+Login at: https://tepstore.africa/agents
+
+Best regards,
+TepStore Team
+""",
+                    settings.DEFAULT_FROM_EMAIL,
+                    [agent.email],
+                    fail_silently=True
+                )
+            except Exception:
+                pass
+        
+        self.message_user(request, f"{count} agent(s) approved and notified.", messages.SUCCESS)
+    
+    @admin.action(description="Reject selected agents")
+    def reject_agents(self, request, queryset):
+        queryset.filter(status='pending').update(status='rejected')
+        self.message_user(request, "Selected agents have been rejected.", messages.WARNING)
+    
+    @admin.action(description="Suspend selected agents")
+    def suspend_agents(self, request, queryset):
+        queryset.filter(status='approved').update(status='suspended')
+        self.message_user(request, "Selected agents have been suspended.", messages.WARNING)
+
+
+@admin.register(Lead)
+class LeadAdmin(admin.ModelAdmin):
+    list_display = ['lead_id', 'contact_name', 'customer_type', 'organisation_name', 'agent', 'device', 'financing_type', 'financing_intent_status', 'status', 'deal_value', 'created_at']
+    list_filter = ['status', 'customer_type', 'financing_type', 'financing_intent_status', 'agent', 'created_at']
+    search_fields = ['lead_id', 'contact_name', 'contact_phone', 'contact_email', 'organisation_name']
+    list_editable = ['status', 'financing_intent_status']
+    readonly_fields = ['lead_id', 'commission_earned', 'closed_date', 'created_at', 'updated_at']
+    raw_id_fields = ['agent', 'device', 'employer']
+    
+    fieldsets = (
+        ('Lead Information', {
+            'fields': ('lead_id', 'agent', 'customer_type')
+        }),
+        ('Organisation Details', {
+            'fields': ('organisation_name', 'number_of_employees', 'employer', 'employer_name'),
+            'classes': ('collapse',)
+        }),
+        ('Contact Details', {
+            'fields': ('contact_name', 'contact_phone', 'contact_email', 'contact_position', 'contact_national_id')
+        }),
+        ('Device Selection', {
+            'fields': ('device', 'device_quantity')
+        }),
+        ('Financing Intent', {
+            'fields': ('financing_type', 'financing_intent_status', 'financing_submitted_at')
+        }),
+        ('Lead Status', {
+            'fields': ('status', 'notes', 'products_interested')
+        }),
+        ('Deal Information', {
+            'fields': ('deal_value', 'commission_earned', 'closed_date')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+class AgentTransactionInline(admin.TabularInline):
+    model = AgentTransaction
+    extra = 0
+    readonly_fields = ['transaction_id', 'transaction_type', 'amount', 'description', 'status', 'created_at']
+    can_delete = False
+    
+    def has_add_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AgentWallet)
+class AgentWalletAdmin(admin.ModelAdmin):
+    list_display = ['agent', 'total_earnings', 'total_fees_deducted', 'available_balance', 'admin_fee_applied_this_cycle', 'next_settlement_date']
+    list_filter = ['admin_fee_applied_this_cycle']
+    search_fields = ['agent__agent_id', 'agent__full_name']
+    readonly_fields = ['total_earnings', 'total_fees_deducted', 'total_withdrawn', 'available_balance', 'pending_balance']
+    inlines = [AgentTransactionInline]
+    
+    fieldsets = (
+        ('Agent', {
+            'fields': ('agent',)
+        }),
+        ('Balances', {
+            'fields': ('total_earnings', 'total_fees_deducted', 'total_withdrawn', 'available_balance', 'pending_balance')
+        }),
+        ('Settlement Cycle', {
+            'fields': ('current_cycle_start', 'current_cycle_end', 'next_settlement_date')
+        }),
+        ('Admin Fee', {
+            'fields': ('admin_fee_applied_this_cycle', 'last_admin_fee_date')
+        }),
+    )
+
+
+@admin.register(AgentTransaction)
+class AgentTransactionAdmin(admin.ModelAdmin):
+    list_display = ['transaction_id', 'wallet', 'transaction_type', 'amount', 'description', 'status', 'settlement_cycle', 'created_at']
+    list_filter = ['transaction_type', 'status', 'settlement_cycle', 'created_at']
+    search_fields = ['transaction_id', 'wallet__agent__agent_id', 'description']
+    readonly_fields = ['transaction_id', 'created_at', 'updated_at']
+    raw_id_fields = ['wallet', 'lead']
+    
+    fieldsets = (
+        ('Transaction Details', {
+            'fields': ('transaction_id', 'wallet', 'transaction_type', 'amount', 'description', 'status')
+        }),
+        ('References', {
+            'fields': ('lead', 'settlement_cycle')
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+@admin.register(AgentActivityLog)
+class AgentActivityLogAdmin(admin.ModelAdmin):
+    list_display = ['agent', 'action', 'description_short', 'lead', 'ip_address', 'created_at']
+    list_filter = ['action', 'created_at']
+    search_fields = ['agent__agent_id', 'agent__full_name', 'description']
+    readonly_fields = ['agent', 'action', 'description', 'lead', 'ip_address', 'user_agent', 'created_at']
+    
+    def description_short(self, obj):
+        return obj.description[:50] + '...' if len(obj.description) > 50 else obj.description
+    description_short.short_description = "Description"
+    
+    def has_add_permission(self, request):
+        return False
+    
+    def has_change_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(AdminFeeConfig)
+class AdminFeeConfigAdmin(admin.ModelAdmin):
+    list_display = ['fee_amount', 'deduction_cadence', 'is_active', 'updated_at']
+    list_editable = ['is_active']
+    
+    fieldsets = (
+        ('Fee Settings', {
+            'fields': ('fee_amount', 'deduction_cadence', 'is_active')
+        }),
+        ('Disclosure', {
+            'fields': ('disclosure_text',),
+            'description': 'This text is shown to agents during onboarding'
+        }),
+    )
+
+
+# =============================================================================
+#                    TEP HIERARCHY ADMIN
+# =============================================================================
+
+from .models import (
+    TepUser, AgentInviteLink, KYCSubmission, TepActivityLog,
+    TepWallet, TepLead, AgentEscalation
+)
+
+
+@admin.register(TepUser)
+class TepUserAdmin(admin.ModelAdmin):
+    list_display = ['tep_id', 'full_name', 'role', 'status', 'parent_tep_id', 'root_tep_id', 'created_at']
+    list_filter = ['role', 'status', 'is_agency', 'created_at']
+    search_fields = ['tep_id', 'full_name', 'email', 'phone', 'parent_tep_id', 'root_tep_id']
+    readonly_fields = ['tep_id', 'parent_tep_id', 'root_tep_id', 'created_at', 'updated_at']
+    raw_id_fields = ['user', 'kyc_approved_by']
+    ordering = ['-created_at']
+    
+    fieldsets = (
+        ('TEP Identity', {
+            'fields': ('tep_id', 'user', 'role', 'status')
+        }),
+        ('Hierarchy', {
+            'fields': ('parent_tep_id', 'root_tep_id'),
+            'description': 'Attribution is immutable after creation'
+        }),
+        ('Personal Information', {
+            'fields': ('full_name', 'email', 'phone')
+        }),
+        ('KYC Documents', {
+            'fields': ('passport_photo', 'national_id_number', 'national_id_front', 'national_id_back'),
+            'classes': ('collapse',)
+        }),
+        ('Agency Info (For CMs)', {
+            'fields': ('is_agency', 'agency_name', 'agency_registration_number'),
+            'classes': ('collapse',)
+        }),
+        ('Team Leader Settings', {
+            'fields': ('max_agents',),
+            'classes': ('collapse',)
+        }),
+        ('KYC Status', {
+            'fields': ('kyc_submitted_at', 'kyc_approved_at', 'kyc_approved_by', 'kyc_rejection_reason'),
+            'classes': ('collapse',)
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+    
+    def get_queryset(self, request):
+        return super().get_queryset(request).select_related('user', 'kyc_approved_by')
+
+
+@admin.register(AgentInviteLink)
+class AgentInviteLinkAdmin(admin.ModelAdmin):
+    list_display = ['invite_code_short', 'team_leader_tep_id', 'status', 'is_valid_display', 'expires_at', 'created_at']
+    list_filter = ['status', 'created_at', 'expires_at']
+    search_fields = ['invite_code', 'team_leader_tep_id', 'community_manager_tep_id']
+    readonly_fields = ['invite_code', 'team_leader_tep_id', 'community_manager_tep_id', 'used_at', 'created_at']
+    raw_id_fields = ['team_leader', 'used_by']
+    ordering = ['-created_at']
+    
+    def invite_code_short(self, obj):
+        return f"{obj.invite_code[:12]}..."
+    invite_code_short.short_description = "Invite Code"
+    
+    def is_valid_display(self, obj):
+        return "✓" if obj.is_valid else "✗"
+    is_valid_display.short_description = "Valid"
+    
+    fieldsets = (
+        ('Invite Link', {
+            'fields': ('invite_code', 'status', 'expires_at')
+        }),
+        ('Attribution', {
+            'fields': ('team_leader', 'team_leader_tep_id', 'community_manager_tep_id'),
+        }),
+        ('Usage', {
+            'fields': ('used_by', 'used_at'),
+            'classes': ('collapse',)
+        }),
+        ('Timestamps', {
+            'fields': ('created_at',),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+@admin.register(KYCSubmission)
+class KYCSubmissionAdmin(admin.ModelAdmin):
+    list_display = ['submission_id', 'full_name', 'submission_type', 'status', 'approver_tep_id', 'submitted_at']
+    list_filter = ['submission_type', 'status', 'submitted_at']
+    search_fields = ['submission_id', 'full_name', 'email', 'phone', 'parent_tep_id', 'approver_tep_id']
+    readonly_fields = ['submission_id', 'submitted_at', 'updated_at']
+    raw_id_fields = ['invite_link', 'reviewed_by', 'created_tep_user']
+    ordering = ['-submitted_at']
+    
+    fieldsets = (
+        ('Submission', {
+            'fields': ('submission_id', 'submission_type', 'status')
+        }),
+        ('Applicant Information', {
+            'fields': ('full_name', 'email', 'phone')
+        }),
+        ('KYC Documents', {
+            'fields': ('passport_photo', 'national_id_number', 'national_id_front', 'national_id_back'),
+        }),
+        ('Attribution', {
+            'fields': ('invite_link', 'parent_tep_id', 'approver_tep_id'),
+        }),
+        ('Review', {
+            'fields': ('reviewed_by', 'reviewed_at', 'rejection_reason', 'resubmission_notes'),
+            'classes': ('collapse',)
+        }),
+        ('Result', {
+            'fields': ('created_tep_user',),
+            'classes': ('collapse',)
+        }),
+        ('Timestamps', {
+            'fields': ('submitted_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+    
+    actions = ['approve_selected', 'reject_selected']
+    
+    def approve_selected(self, request, queryset):
+        # Get the admin user's TEP profile (if exists)
+        reviewer = getattr(request.user, 'tep_profile', None)
+        if not reviewer:
+            self.message_user(request, "You need a TEP profile to approve KYC submissions", messages.ERROR)
+            return
+        
+        approved = 0
+        for submission in queryset.filter(status='pending'):
+            try:
+                submission.approve(reviewer)
+                approved += 1
+            except Exception as e:
+                self.message_user(request, f"Error approving {submission.submission_id}: {str(e)}", messages.ERROR)
+        
+        self.message_user(request, f"Approved {approved} KYC submission(s)")
+    approve_selected.short_description = "Approve selected KYC submissions"
+
+
+@admin.register(TepActivityLog)
+class TepActivityLogAdmin(admin.ModelAdmin):
+    list_display = ['actor_tep_id', 'action', 'description_short', 'affected_tep_id', 'ip_address', 'created_at']
+    list_filter = ['action', 'actor_role', 'created_at']
+    search_fields = ['actor_tep_id', 'affected_tep_id', 'description']
+    readonly_fields = ['actor_tep_id', 'actor_role', 'affected_tep_id', 'action', 'description', 
+                       'metadata', 'ip_address', 'user_agent', 'created_at']
+    ordering = ['-created_at']
+    
+    def description_short(self, obj):
+        return obj.description[:60] + '...' if len(obj.description) > 60 else obj.description
+    description_short.short_description = "Description"
+    
+    def has_add_permission(self, request):
+        return False
+    
+    def has_change_permission(self, request, obj=None):
+        return False
+    
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+
+@admin.register(TepWallet)
+class TepWalletAdmin(admin.ModelAdmin):
+    list_display = ['tep_user', 'total_earnings', 'available_balance', 'pending_balance', 'updated_at']
+    list_filter = ['created_at']
+    search_fields = ['tep_user__tep_id', 'tep_user__full_name']
+    readonly_fields = ['tep_user', 'created_at', 'updated_at']
+    raw_id_fields = ['tep_user']
+    
+    fieldsets = (
+        ('Owner', {
+            'fields': ('tep_user',)
+        }),
+        ('Balances', {
+            'fields': ('total_earnings', 'total_fees_deducted', 'total_withdrawn', 
+                      'available_balance', 'pending_balance')
+        }),
+        ('Settlement', {
+            'fields': ('current_cycle_start', 'current_cycle_end', 'next_settlement_date',
+                      'admin_fee_applied_this_cycle', 'last_admin_fee_date'),
+            'classes': ('collapse',)
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+@admin.register(TepLead)
+class TepLeadAdmin(admin.ModelAdmin):
+    list_display = ['lead_id', 'contact_name', 'customer_type', 'status', 'agent_tep_id', 
+                    'deal_value', 'created_at']
+    list_filter = ['customer_type', 'status', 'financing_type', 'created_at']
+    search_fields = ['lead_id', 'contact_name', 'contact_phone', 'contact_email',
+                    'agent_tep_id', 'team_leader_tep_id', 'community_manager_tep_id']
+    readonly_fields = ['lead_id', 'created_at', 'updated_at']
+    raw_id_fields = ['employer', 'device']
+    ordering = ['-created_at']
+    
+    fieldsets = (
+        ('Lead Info', {
+            'fields': ('lead_id', 'customer_type', 'status')
+        }),
+        ('TEP Attribution', {
+            'fields': ('agent_tep_id', 'team_leader_tep_id', 'community_manager_tep_id'),
+            'description': 'Attribution via TEP IDs - Immutable'
+        }),
+        ('Customer Details', {
+            'fields': ('organisation_name', 'number_of_employees', 'employer', 'employer_name')
+        }),
+        ('Contact', {
+            'fields': ('contact_name', 'contact_phone', 'contact_email', 
+                      'contact_position', 'contact_national_id')
+        }),
+        ('Product', {
+            'fields': ('device', 'device_quantity', 'financing_type')
+        }),
+        ('Deal', {
+            'fields': ('deal_value', 'commission_earned', 'closed_date', 'notes'),
+            'classes': ('collapse',)
+        }),
+        ('Timestamps', {
+            'fields': ('created_at', 'updated_at'),
+            'classes': ('collapse',)
+        }),
+    )
+
+
+@admin.register(AgentEscalation)
+class AgentEscalationAdmin(admin.ModelAdmin):
+    list_display = ['escalation_id', 'subject', 'priority', 'status', 'raised_by_tep_id', 
+                    'assigned_to_tep_id', 'created_at']
+    list_filter = ['priority', 'status', 'created_at']
+    search_fields = ['escalation_id', 'subject', 'description', 'raised_by_tep_id', 
+                    'agent_tep_id', 'assigned_to_tep_id']
+    readonly_fields = ['escalation_id', 'created_at', 'updated_at']
+    ordering = ['-created_at']
+    
+    fieldsets = (
+        ('Escalation', {
+            'fields': ('escalation_id', 'subject', 'description', 'priority', 'status')
+        }),
+        ('Parties', {
+            'fields': ('raised_by_tep_id', 'agent_tep_id', 'assigned_to_tep_id'),
+        }),
+        ('Resolution', {
+            'fields': ('resolution_notes', 'resolved_at'),
+            'classes': ('collapse',)
         }),
         ('Timestamps', {
             'fields': ('created_at', 'updated_at'),

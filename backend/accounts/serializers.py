@@ -11,6 +11,7 @@ class UserProfileSerializer(serializers.ModelSerializer):
         model = UserProfile
         fields = [
             'user_type', 'phone', 'id_number', 'kra_pin',
+            'tep_id', 'employment_status',
             'alumni_school', 'graduation_year',
             'company_name', 'company_registration', 'company_address', 'job_title',
             'school_name', 'school_type', 'school_registration', 'school_address',
@@ -28,8 +29,8 @@ class UserSerializer(serializers.ModelSerializer):
 
 
 class RegisterSerializer(serializers.ModelSerializer):
-    password = serializers.CharField(write_only=True, validators=[validate_password])
-    password2 = serializers.CharField(write_only=True)
+    password = serializers.CharField(write_only=True)  # Removed validators to allow national ID as password
+    password2 = serializers.CharField(write_only=True, required=False)
     user_type = serializers.ChoiceField(
         choices=UserProfile.USER_TYPES,
         write_only=True,
@@ -38,6 +39,12 @@ class RegisterSerializer(serializers.ModelSerializer):
     )
     phone = serializers.CharField(write_only=True, required=False)
     is_salaried_employee = serializers.BooleanField(write_only=True, required=False, default=False)
+    
+    # TEP financing fields
+    tep_id = serializers.CharField(write_only=True, required=False)
+    employment_status = serializers.CharField(write_only=True, required=False)
+    employer = serializers.IntegerField(write_only=True, required=False, allow_null=True)
+    national_id = serializers.CharField(write_only=True, required=False)
     
     # Corporate fields
     company_name = serializers.CharField(write_only=True, required=False)
@@ -56,11 +63,14 @@ class RegisterSerializer(serializers.ModelSerializer):
         fields = [
             'username', 'email', 'password', 'password2', 'first_name', 'last_name',
             'user_type', 'phone', 'is_salaried_employee', 'company_name', 'company_registration',
-            'school_name', 'school_type', 'alumni_school', 'graduation_year'
+            'school_name', 'school_type', 'alumni_school', 'graduation_year',
+            'tep_id', 'employment_status', 'employer', 'national_id'
         ]
 
     def validate(self, attrs):
-        if attrs['password'] != attrs['password2']:
+        # password2 is optional - if provided, must match password
+        password2 = attrs.get('password2')
+        if password2 and attrs['password'] != password2:
             raise serializers.ValidationError({'password': "Passwords don't match"})
         return attrs
 
@@ -76,7 +86,13 @@ class RegisterSerializer(serializers.ModelSerializer):
         alumni_school = validated_data.pop('alumni_school', '')
         graduation_year = validated_data.pop('graduation_year', None)
         
-        validated_data.pop('password2')
+        # New financing fields
+        tep_id = validated_data.pop('tep_id', '')
+        employment_status = validated_data.pop('employment_status', '')
+        employer_id = validated_data.pop('employer', None)
+        national_id = validated_data.pop('national_id', '')
+        
+        validated_data.pop('password2', None)
         user = User.objects.create_user(**validated_data)
         
         # Update profile
@@ -91,6 +107,22 @@ class RegisterSerializer(serializers.ModelSerializer):
         profile.alumni_school = alumni_school
         if graduation_year:
             profile.graduation_year = graduation_year
+        
+        # New financing fields
+        if tep_id:
+            profile.tep_id = tep_id
+        if employment_status:
+            profile.employment_status = employment_status
+        if employer_id:
+            from store.models import Employer
+            try:
+                profile.employer = Employer.objects.get(id=employer_id)
+                profile.is_salaried_employee = True
+            except Employer.DoesNotExist:
+                pass
+        if national_id:
+            profile.id_number = national_id
+            
         profile.save()
         
         return user

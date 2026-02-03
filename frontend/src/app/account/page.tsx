@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { useStore } from '@/lib/store-context';
+import { dlightAPI, financingAPI } from '@/lib/api';
 import {
   UserCircleIcon,
   EnvelopeIcon,
@@ -12,20 +13,70 @@ import {
   ArrowRightOnRectangleIcon,
   ChevronRightIcon,
   DevicePhoneMobileIcon,
-  HeartIcon,
-  MapPinIcon,
-  CreditCardIcon,
+  BuildingOfficeIcon,
+  SunIcon,
+  AcademicCapIcon,
+  PhoneIcon,
 } from '@heroicons/react/24/outline';
 
 export default function AccountPage() {
   const router = useRouter();
-  const { user, isAuthenticated, authLoading, logout } = useStore();
+  const { user, isAuthenticated, authLoading, logout, token } = useStore();
+  const [orderCounts, setOrderCounts] = useState({
+    shop: 0,
+    msme: 0,
+    education: 0,
+    telco: 0,
+    dlight: 0,
+  });
+  const [loadingCounts, setLoadingCounts] = useState(true);
 
   useEffect(() => {
     if (!authLoading && !isAuthenticated) {
       router.push('/login?redirect=/account');
     }
   }, [authLoading, isAuthenticated, router]);
+
+  // Fetch order counts
+  useEffect(() => {
+    const fetchOrderCounts = async () => {
+      if (!token) return;
+      
+      try {
+        setLoadingCounts(true);
+        
+        // Fetch all order types in parallel
+        const [shopOrders, msmeApps, educationApps, telcoApps, dlightApps] = await Promise.all([
+          fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000/api'}/orders/`, {
+            headers: { 'Authorization': `Token ${token}` }
+          }).then(r => r.ok ? r.json() : { results: [] }).catch(() => ({ results: [] })),
+          financingAPI.getMSMEApplications(token).catch(() => []),
+          financingAPI.getEducationApplications(token).catch(() => []),
+          financingAPI.getTelcoApplications(token).catch(() => []),
+          dlightAPI.getMyApplications(token).catch(() => []),
+        ]);
+        
+        // Shop orders may be paginated
+        const shopOrdersList = shopOrders.results || shopOrders || [];
+        
+        setOrderCounts({
+          shop: Array.isArray(shopOrdersList) ? shopOrdersList.length : 0,
+          msme: Array.isArray(msmeApps) ? msmeApps.length : 0,
+          education: Array.isArray(educationApps) ? educationApps.length : 0,
+          telco: Array.isArray(telcoApps) ? telcoApps.length : 0,
+          dlight: Array.isArray(dlightApps) ? dlightApps.length : 0,
+        });
+      } catch (error) {
+        console.error('Error fetching order counts:', error);
+      } finally {
+        setLoadingCounts(false);
+      }
+    };
+
+    if (isAuthenticated && token) {
+      fetchOrderCounts();
+    }
+  }, [isAuthenticated, token]);
 
   const handleLogout = async () => {
     await logout();
@@ -44,34 +95,48 @@ export default function AccountPage() {
     return null;
   }
 
+  const totalOrders = orderCounts.shop + orderCounts.msme + orderCounts.education + orderCounts.telco + orderCounts.dlight;
+
   const menuItems = [
     {
-      title: 'My Orders',
-      description: 'Track and manage your orders',
+      title: 'Shop Orders',
+      description: 'Track your product purchases',
       icon: ShoppingBagIcon,
-      href: '/orders',
+      href: '/orders?tab=shop',
       color: 'bg-blue-100 text-blue-600',
+      count: orderCounts.shop,
     },
     {
-      title: 'Saved Addresses',
-      description: 'Manage delivery addresses',
-      icon: MapPinIcon,
-      href: '/account/addresses',
+      title: 'MSME Financing',
+      description: 'Track your business device applications',
+      icon: BuildingOfficeIcon,
+      href: '/orders?tab=msme',
       color: 'bg-green-100 text-green-600',
+      count: orderCounts.msme,
     },
     {
-      title: 'Payment Methods',
-      description: 'Manage your payment options',
-      icon: CreditCardIcon,
-      href: '/account/payments',
+      title: 'Education',
+      description: 'Track your education product applications',
+      icon: AcademicCapIcon,
+      href: '/orders?tab=education',
       color: 'bg-purple-100 text-purple-600',
+      count: orderCounts.education,
     },
     {
-      title: 'Wishlist',
-      description: 'Products you\'ve saved',
-      icon: HeartIcon,
-      href: '/account/wishlist',
-      color: 'bg-red-100 text-red-600',
+      title: 'Telco Contracts',
+      description: 'Track your telco contract applications',
+      icon: PhoneIcon,
+      href: '/orders?tab=telco',
+      color: 'bg-emerald-100 text-emerald-600',
+      count: orderCounts.telco,
+    },
+    {
+      title: 'D.light',
+      description: 'Track your D.light device applications',
+      icon: SunIcon,
+      href: '/orders?tab=dlight',
+      color: 'bg-yellow-100 text-yellow-600',
+      count: orderCounts.dlight,
     },
     {
       title: 'Account Settings',
@@ -107,18 +172,36 @@ export default function AccountPage() {
       {/* Content */}
       <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         {/* Quick Stats */}
-        <div className="grid grid-cols-3 gap-4 mb-8">
-          <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
-            <div className="text-2xl font-bold text-gray-900">0</div>
-            <div className="text-sm text-gray-500">Orders</div>
+        <div className="grid grid-cols-5 gap-3 mb-8">
+          <div className="bg-white rounded-2xl p-3 shadow-sm text-center">
+            <div className="text-xl font-bold text-gray-900">
+              {loadingCounts ? '...' : orderCounts.shop}
+            </div>
+            <div className="text-xs text-gray-500">Shop</div>
           </div>
-          <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
-            <div className="text-2xl font-bold text-gray-900">0</div>
-            <div className="text-sm text-gray-500">Wishlist</div>
+          <div className="bg-white rounded-2xl p-3 shadow-sm text-center">
+            <div className="text-xl font-bold text-gray-900">
+              {loadingCounts ? '...' : orderCounts.msme}
+            </div>
+            <div className="text-xs text-gray-500">MSME</div>
           </div>
-          <div className="bg-white rounded-2xl p-4 shadow-sm text-center">
-            <div className="text-2xl font-bold text-gray-900">0</div>
-            <div className="text-sm text-gray-500">Reviews</div>
+          <div className="bg-white rounded-2xl p-3 shadow-sm text-center">
+            <div className="text-xl font-bold text-gray-900">
+              {loadingCounts ? '...' : orderCounts.education}
+            </div>
+            <div className="text-xs text-gray-500">Education</div>
+          </div>
+          <div className="bg-white rounded-2xl p-3 shadow-sm text-center">
+            <div className="text-xl font-bold text-gray-900">
+              {loadingCounts ? '...' : orderCounts.telco}
+            </div>
+            <div className="text-xs text-gray-500">Telco</div>
+          </div>
+          <div className="bg-white rounded-2xl p-3 shadow-sm text-center">
+            <div className="text-xl font-bold text-gray-900">
+              {loadingCounts ? '...' : orderCounts.dlight}
+            </div>
+            <div className="text-xs text-gray-500">D.light</div>
           </div>
         </div>
 
@@ -139,6 +222,11 @@ export default function AccountPage() {
                 <h3 className="font-medium text-gray-900">{item.title}</h3>
                 <p className="text-sm text-gray-500">{item.description}</p>
               </div>
+              {item.count !== undefined && item.count > 0 && (
+                <span className="bg-red-500 text-white text-xs font-medium px-2 py-1 rounded-full">
+                  {item.count}
+                </span>
+              )}
               <ChevronRightIcon className="w-5 h-5 text-gray-400" />
             </Link>
           ))}

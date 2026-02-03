@@ -23,7 +23,54 @@ async function fetchAPI<T>(endpoint: string, options: FetchOptions = {}): Promis
 
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(error.detail || error.message || 'API request failed');
+    // Handle different Django error formats
+    let errorMessage = 'API request failed';
+    if (error.detail) {
+      errorMessage = error.detail;
+    } else if (typeof error.message === 'string') {
+      errorMessage = error.message;
+    } else if (error.non_field_errors) {
+      errorMessage = Array.isArray(error.non_field_errors) 
+        ? error.non_field_errors.join(', ') 
+        : String(error.non_field_errors);
+    } else if (error.error) {
+      // Handle {success: false, error: {...}} format
+      if (typeof error.error === 'string') {
+        errorMessage = error.error;
+      } else if (typeof error.error === 'object') {
+        const errObj = error.error;
+        // Handle {message: "...", details: {...}} format
+        if (errObj.details && typeof errObj.details === 'object') {
+          const detailErrors = Object.entries(errObj.details)
+            .map(([key, value]) => {
+              const fieldName = key === 'username' ? 'Phone number' : key.replace(/_/g, ' ');
+              return `${fieldName}: ${Array.isArray(value) ? value.join(', ') : String(value)}`;
+            })
+            .join('; ');
+          if (detailErrors) errorMessage = detailErrors;
+        } else {
+          const nestedErrors = Object.entries(errObj)
+            .map(([key, value]) => `${key}: ${Array.isArray(value) ? value.join(', ') : String(value)}`)
+            .join('; ');
+          if (nestedErrors) errorMessage = nestedErrors;
+        }
+      }
+    } else if (typeof error === 'object' && error !== null) {
+      // Handle field-specific errors like {username: ["This field is required"]}
+      const fieldErrors = Object.entries(error)
+        .filter(([key]) => key !== 'success') // Ignore success field
+        .map(([key, value]) => {
+          if (Array.isArray(value)) {
+            return `${key}: ${value.join(', ')}`;
+          } else if (typeof value === 'object' && value !== null) {
+            return `${key}: ${JSON.stringify(value)}`;
+          }
+          return `${key}: ${String(value)}`;
+        })
+        .join('; ');
+      if (fieldErrors) errorMessage = fieldErrors;
+    }
+    throw new Error(errorMessage);
   }
 
   return response.json();
@@ -135,21 +182,62 @@ export interface FinancingApplication {
   approved_amount: string | null;
   monthly_payment: string | null;
   created_at: string;
+  financing_category?: 'msme' | 'education' | 'telco';
+  education_product_type?: 'tablet' | 'board' | null;
+  education_product_id?: number | null;
+  school_name?: string;
+  education_product_details?: {
+    id: number;
+    name: string;
+    price: string;
+    image: string | null;
+    brand?: string;
+    size?: string;
+    type: 'tablet' | 'board';
+  } | null;
 }
 
 export const financingAPI = {
   getPlans: () => fetchAPI<FinancingPlan[]>('/financing/plans/'),
-  createApplication: (data: Record<string, unknown> | FormData) => {
+  getMyApplications: (token: string, category?: 'msme' | 'education' | 'telco') => {
+    const url = category 
+      ? `/financing/applications/?category=${category}`
+      : '/financing/applications/';
+    return fetchAPI<{ results: FinancingApplication[] }>(url, { token }).then(res => res.results || []);
+  },
+  getMSMEApplications: (token: string) => 
+    fetchAPI<{ results: FinancingApplication[] }>('/financing/applications/?category=msme', { token }).then(res => res.results || []),
+  getEducationApplications: (token: string) => 
+    fetchAPI<{ results: FinancingApplication[] }>('/financing/applications/?category=education', { token }).then(res => res.results || []),
+  getTelcoApplications: (token: string) => 
+    fetchAPI<{ results: FinancingApplication[] }>('/financing/applications/?category=telco', { token }).then(res => res.results || []),
+  createApplication: (data: Record<string, unknown> | FormData, token?: string) => {
+    // Auto-get token from localStorage if not provided
+    const authToken = token || (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
+    
     if (data instanceof FormData) {
+      const headers: Record<string, string> = {};
+      if (authToken) {
+        headers['Authorization'] = `Token ${authToken}`;
+      }
       return fetch(`${API_BASE_URL}/financing/applications/`, {
         method: 'POST',
         body: data,
+        headers,
         credentials: 'include',
-      }).then(res => res.json());
+      }).then(res => {
+        if (!res.ok) {
+          return res.json().then(err => {
+            throw new Error(Object.entries(err).map(([k, v]) => `${k}: ${Array.isArray(v) ? v.join(', ') : v}`).join('; '));
+          });
+        }
+        return res.json();
+      });
     }
     return fetchAPI<FinancingApplication>('/financing/applications/', {
       method: 'POST',
       body: JSON.stringify(data),
+      token: authToken || undefined,
     });
   },
   submitToBank: (applicationId: string) =>
@@ -168,6 +256,7 @@ export interface Employer {
   id: number;
   name: string;
   code: string | null;
+  is_approved_for_checkoff?: boolean;
 }
 
 export const employersAPI = {
@@ -295,6 +384,24 @@ export interface EducationTablet {
   is_active: boolean;
 }
 
+export interface DLightDevice {
+  id: number;
+  name: string;
+  slug: string;
+  model_number: string;
+  description: string;
+  specifications: string;
+  image: string;
+  price: string;
+  monthly_payment: string | null;
+  payment_duration: number;
+  stock: number;
+  is_active: boolean;
+  is_featured: boolean;
+  calculated_monthly: string;
+  created_at: string;
+}
+
 export interface TabletSoftware {
   id: number;
   name: string;
@@ -330,6 +437,36 @@ export const educationAPI = {
     const query = search ? `?search=${encodeURIComponent(search)}` : '';
     return fetchAPI<School[]>(`/schools/${query}`);
   },
+};
+
+// ============ D.LIGHT DEVICES (Consumer Financing) ============
+
+export interface DLightApplication {
+  id: number;
+  application_id: string;
+  device: DLightDevice;
+  customer_first_name: string;
+  customer_last_name: string;
+  customer_phone: string;
+  customer_email: string;
+  customer_national_id: string;
+  agent_code: string;
+  status: string;
+  notes: string;
+  created_at: string;
+}
+
+export const dlightAPI = {
+  getAll: (params?: Record<string, string>) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return fetchAPI<{ results: DLightDevice[] }>(`/dlight-devices/${query}`).then(res => res.results || []);
+  },
+  getBySlug: (slug: string) => fetchAPI<DLightDevice>(`/dlight-devices/${slug}/`),
+  getFeatured: () => {
+    return fetchAPI<{ results: DLightDevice[] }>('/dlight-devices/?featured=true').then(res => res.results || []);
+  },
+  getMyApplications: (token: string) =>
+    fetchAPI<{ results: DLightApplication[] }>('/dlight-applications/', { token }).then(res => res.results || []),
 };
 
 // ============ CART ============
@@ -463,4 +600,200 @@ export const authAPI = {
     }),
   getUser: (token: string) =>
     fetchAPI<User>('/auth/user/', { token }),
+};
+
+// ============ AGENTS ============
+
+export interface Agency {
+  id: number;
+  name: string;
+  code: string;
+  region: string;
+  is_active: boolean;
+}
+
+export interface Agent {
+  id: number;
+  agent_id: string;
+  full_name: string;
+  phone: string;
+  email: string;
+  id_number: string;
+  location: string;
+  status: 'pending' | 'approved' | 'rejected' | 'suspended';
+  commission_rate: string;
+  total_leads: number;
+  closed_deals: number;
+  total_commission: number;
+  community_manager: string | null;
+  agency: Agency | null;
+  zone: string | null;
+  admin_fee_acknowledged: boolean;
+  created_at: string;
+}
+
+export interface AgentWallet {
+  id: number;
+  agent: number;
+  total_earnings: string;
+  total_admin_fees: string;
+  net_available: string;
+  last_settlement_date: string | null;
+  next_settlement_date: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AgentWalletSummary {
+  total_earnings: number;
+  total_admin_fees: number;
+  net_available: number;
+  pending_settlement: number;
+  last_settlement_date: string | null;
+  next_settlement_date: string | null;
+  this_month_earnings: number;
+  this_month_fees: number;
+}
+
+export interface AgentTransaction {
+  id: number;
+  transaction_id: string;
+  transaction_type: 'commission' | 'admin_fee' | 'settlement' | 'adjustment';
+  transaction_type_display: string;
+  amount: string;
+  balance_after: string;
+  description: string;
+  reference: string;
+  lead_id: string | null;
+  created_at: string;
+}
+
+export interface AgentActivityLog {
+  id: number;
+  action: string;
+  action_display: string;
+  description: string;
+  ip_address: string | null;
+  created_at: string;
+}
+
+export interface AdminFeeConfig {
+  id: number;
+  monthly_fee: string;
+  effective_from: string;
+  description: string;
+}
+
+export interface AgentDashboardStats {
+  total_leads: number;
+  new_leads: number;
+  qualified_leads: number;
+  closed_won: number;
+  closed_lost: number;
+  total_deal_value: number;
+  total_commission: number;
+  this_month_leads: number;
+  this_month_commission: number;
+}
+
+export interface Lead {
+  id: number;
+  lead_id: string;
+  contact_name: string;
+  customer_type: 'employer' | 'employee' | 'self_employed';
+  customer_type_display: string;
+  organisation_name: string;
+  contact_phone: string;
+  contact_email: string;
+  status: string;
+  status_display: string;
+  deal_value: number | null;
+  commission_earned: number | null;
+  device: number | null;
+  device_name: string | null;
+  financing_type: 'checkoff' | 'bnpl' | 'msme' | null;
+  financing_type_display: string | null;
+  financing_intent_status: 'interested' | 'not_interested' | 'undecided' | null;
+  financing_intent_display: string | null;
+  employer: number | null;
+  employer_name: string | null;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export const agentsAPI = {
+  // Auth
+  register: (data: Record<string, unknown>) =>
+    fetchAPI<{ success: boolean; agent: Agent; token: string }>('/agents/register/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    }),
+  login: (phone: string, password: string) =>
+    fetchAPI<{ success: boolean; agent: Agent; token: string }>('/agents/login/', {
+      method: 'POST',
+      body: JSON.stringify({ phone, password }),
+    }),
+  
+  // Profile
+  getProfile: (token: string) =>
+    fetchAPI<{ agent: Agent }>('/agents/profile/', { token }),
+  
+  // Dashboard
+  getDashboard: (token: string) =>
+    fetchAPI<{ success: boolean; data: AgentDashboardStats }>('/agents/dashboard/', { token }),
+  
+  // Wallet
+  getWallet: (token: string) =>
+    fetchAPI<{ success: boolean; data: AgentWallet }>('/agents/wallet/', { token }),
+  getWalletSummary: (token: string) =>
+    fetchAPI<{ success: boolean; data: AgentWalletSummary }>('/agents/wallet/summary/', { token }),
+  
+  // Transactions
+  getTransactions: (token: string, params?: Record<string, string>) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return fetchAPI<{ success: boolean; results: AgentTransaction[]; count: number }>(
+      `/agents/transactions/${query}`, 
+      { token }
+    );
+  },
+  
+  // Activity Log
+  getActivityLog: (token: string, params?: Record<string, string>) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return fetchAPI<{ success: boolean; results: AgentActivityLog[]; count: number }>(
+      `/agents/activity/${query}`,
+      { token }
+    );
+  },
+  
+  // Leads
+  getLeads: (token: string, params?: Record<string, string>) => {
+    const query = params ? `?${new URLSearchParams(params).toString()}` : '';
+    return fetchAPI<{ results: Lead[] }>(`/agents/leads/${query}`, { token });
+  },
+  createLead: (token: string, data: Record<string, unknown>) =>
+    fetchAPI<{ success: boolean; lead: Lead }>('/agents/leads/', {
+      method: 'POST',
+      body: JSON.stringify(data),
+      token,
+    }),
+  updateLead: (token: string, leadId: string, data: Record<string, unknown>) =>
+    fetchAPI<{ success: boolean; lead: Lead }>(`/agents/leads/${leadId}/`, {
+      method: 'PATCH',
+      body: JSON.stringify(data),
+      token,
+    }),
+  
+  // Products available for agent sales
+  getProducts: (token: string) =>
+    fetchAPI<{ success: boolean; results: Product[] }>('/agents/products/', { token }),
+  
+  // Approved employers for checkoff
+  getApprovedEmployers: (token: string) =>
+    fetchAPI<{ success: boolean; results: Employer[] }>('/agents/employers/', { token }),
+  
+  // Admin Fee Config
+  getAdminFeeConfig: () =>
+    fetchAPI<{ success: boolean; data: AdminFeeConfig }>('/agents/admin-fee-config/'),
 };

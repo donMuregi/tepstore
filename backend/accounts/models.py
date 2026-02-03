@@ -8,17 +8,30 @@ class UserProfile(models.Model):
     """Extended user profile"""
     USER_TYPES = [
         ('individual', 'Individual'),
+        ('business', 'Business'),
+        ('group', 'Group'),
+        ('other', 'Other'),
         ('alumni', 'Alumni'),
         ('corporate', 'Corporate'),
         ('school', 'School'),
+    ]
+    
+    EMPLOYMENT_STATUS_CHOICES = [
+        ('employed', 'Employed'),
+        ('self-employed', 'Self-Employed'),
+        ('not-employed', 'Not Employed'),
     ]
     
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='profile')
     user_type = models.CharField(max_length=20, choices=USER_TYPES, default='individual')
     phone = models.CharField(max_length=20, blank=True)
     
+    # TEP ID for financing
+    tep_id = models.CharField(max_length=50, blank=True, unique=True, null=True)
+    employment_status = models.CharField(max_length=20, choices=EMPLOYMENT_STATUS_CHOICES, blank=True)
+    
     # Individual/Alumni fields
-    id_number = models.CharField(max_length=50, blank=True)
+    id_number = models.CharField(max_length=50, blank=True)  # Also used as national_id
     kra_pin = models.CharField(max_length=50, blank=True)
     
     # Alumni specific
@@ -42,6 +55,10 @@ class UserProfile(models.Model):
     employer = models.ForeignKey('store.Employer', on_delete=models.SET_NULL, null=True, blank=True, related_name='employees')
     employer_name = models.CharField(max_length=200, blank=True)
     staff_number = models.CharField(max_length=100, blank=True)
+    
+    # Lead/Agent Attribution
+    referred_by_agent_tep_id = models.CharField(max_length=30, blank=True, null=True, help_text="TEP ID of agent who captured this lead")
+    lead_id = models.CharField(max_length=20, blank=True, null=True, help_text="Lead ID that converted to this user")
     
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

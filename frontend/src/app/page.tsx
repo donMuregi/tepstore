@@ -307,9 +307,9 @@ const solutions = [
 ];
 
 const stats = [
-  { value: '10K+', label: 'Happy Customers' },
-  { value: '50+', label: 'Partner Banks' },
-  { value: '500+', label: 'Schools Served' },
+  { value: '1K+', label: 'Happy Customers' },
+  { value: '5+', label: 'Partner Banks' },
+  { value: '15+', label: 'Schools Served' },
   { value: '98%', label: 'Approval Rate' },
 ];
 
@@ -350,83 +350,55 @@ export default function HomePage() {
     };
   }>>([]);
 
-  // Fetch hero slides from API
+  // OPTIMIZATION: Fetch all homepage data in parallel instead of sequential useEffects
   useEffect(() => {
-    const fetchSlides = async () => {
-      try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/hero-slides/`);
-        if (res.ok) {
-          const data = await res.json();
-          // Handle paginated response (data.results) or direct array
-          const slides = data.results || data;
-          if (slides && slides.length > 0) {
-            setHeroSlides(slides);
-          }
+    const fetchHomePageData = async () => {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL;
+      
+      // Fetch all data in parallel using Promise.allSettled for resilience
+      const [slidesResult, shopResult, msmeResult, bundlesResult] = await Promise.allSettled([
+        fetch(`${apiUrl}/hero-slides/`).then(res => res.ok ? res.json() : null),
+        fetch(`${apiUrl}/products/?type=shop`).then(res => res.ok ? res.json() : null),
+        fetch(`${apiUrl}/products/?type=msme`).then(res => res.ok ? res.json() : null),
+        fetch(`${apiUrl}/enterprise/bundles/`).then(res => res.ok ? res.json() : null),
+      ]);
+      
+      // Process hero slides
+      if (slidesResult.status === 'fulfilled' && slidesResult.value) {
+        const slides = slidesResult.value.results || slidesResult.value;
+        if (slides && slides.length > 0) {
+          setHeroSlides(slides);
         }
-      } catch (error) {
-        console.log('Using fallback slides');
-      } finally {
-        setIsLoading(false);
       }
-    };
-    fetchSlides();
-  }, []);
-
-  // Fetch shop products
-  useEffect(() => {
-    const fetchShopProducts = async () => {
-      try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/products/?type=shop`);
-        if (res.ok) {
-          const data = await res.json();
-          const products = data.results || data;
-          if (products && products.length > 0) {
-            setShopProducts(products.slice(0, 4)); // Show first 4 products
-          }
+      
+      // Process shop products
+      if (shopResult.status === 'fulfilled' && shopResult.value) {
+        const products = shopResult.value.results || shopResult.value;
+        if (products && products.length > 0) {
+          setShopProducts(products.slice(0, 4));
         }
-      } catch (error) {
-        console.log('Error fetching shop products');
       }
-    };
-    fetchShopProducts();
-  }, []);
-
-  // Fetch MSME products
-  useEffect(() => {
-    const fetchMsmeProducts = async () => {
-      try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/products/?type=msme`);
-        if (res.ok) {
-          const data = await res.json();
-          const products = data.results || data;
-          if (products && products.length > 0) {
-            setMsmeProducts(products.slice(0, 4)); // Show first 4 products
-          }
+      
+      // Process MSME products
+      if (msmeResult.status === 'fulfilled' && msmeResult.value) {
+        const products = msmeResult.value.results || msmeResult.value;
+        if (products && products.length > 0) {
+          setMsmeProducts(products.slice(0, 4));
         }
-      } catch (error) {
-        console.log('Error fetching MSME products');
       }
-    };
-    fetchMsmeProducts();
-  }, []);
-
-  // Fetch enterprise bundles
-  useEffect(() => {
-    const fetchEnterpriseBundles = async () => {
-      try {
-        const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/enterprise/bundles/`);
-        if (res.ok) {
-          const data = await res.json();
-          const bundles = data.results || data;
-          if (bundles && bundles.length > 0) {
-            setEnterpriseBundles(bundles); // Show all bundles
-          }
+      
+      // Process enterprise bundles
+      if (bundlesResult.status === 'fulfilled' && bundlesResult.value) {
+        const bundles = bundlesResult.value.results || bundlesResult.value;
+        if (bundles && bundles.length > 0) {
+          setEnterpriseBundles(bundles);
         }
-      } catch (error) {
-        console.log('Error fetching enterprise bundles');
       }
+      
+      setIsLoading(false);
     };
-    fetchEnterpriseBundles();
+    
+    fetchHomePageData();
   }, []);
 
   useEffect(() => {
@@ -673,7 +645,7 @@ export default function HomePage() {
                       <span className="text-sm font-medium text-red-600">Ksh {Math.round(Number(product.price) / 12).toLocaleString()}/mo</span>
                     </div>
                     <Link 
-                      href={`/msme/${product.slug}`}
+                      href="/msme"
                       className="w-full bg-gradient-to-r from-red-600 to-red-500 text-white py-2.5 rounded-xl font-medium hover:from-red-700 hover:to-red-600 transition-all flex items-center justify-center gap-2 shadow-md hover:shadow-lg"
                     >
                       Apply for Financing

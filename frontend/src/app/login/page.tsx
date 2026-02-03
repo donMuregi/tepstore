@@ -47,11 +47,11 @@ function LoginForm() {
       <div className="max-w-md w-full">
         {/* Logo/Brand */}
         <div className="text-center mb-8">
-          <Link href="/" className="inline-flex items-center gap-2">
-            <div className="bg-gradient-to-r from-blue-600 to-indigo-600 p-3 rounded-2xl">
-              <DevicePhoneMobileIcon className="w-8 h-8 text-white" />
-            </div>
-            <span className="text-2xl font-bold text-gray-900">Tepstore</span>
+          <Link href="/" className="inline-flex items-center gap-2 justify-center">
+            <span className="text-3xl font-black">
+              <span className="text-red-600">TEP</span>
+              <span className="text-gray-400 font-normal text-xl">DIGITAL</span>
+            </span>
           </Link>
           <h1 className="text-3xl font-bold text-gray-900 mt-8 mb-2">Welcome Back</h1>
           <p className="text-gray-600">Sign in to access your account</p>
