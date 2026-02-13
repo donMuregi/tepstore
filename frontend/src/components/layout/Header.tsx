@@ -72,9 +72,9 @@ export default function Header() {
               <Image 
                 src="/tepstore-logo.png" 
                 alt="TepStore" 
-                width={150} 
-                height={50}
-                className="h-12 w-auto"
+                width={180} 
+                height={60}
+                className="h-16 w-auto"
               />
             </Link>
           </div>
