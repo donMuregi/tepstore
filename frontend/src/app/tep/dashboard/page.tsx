@@ -575,15 +575,16 @@ function StatCard({
   label: string;
   value: string | number;
   subValue?: string;
-  color: 'purple' | 'blue' | 'red' | 'orange' | 'green' | 'gray';
+  color: 'purple' | 'blue' | 'red' | 'orange' | 'green' | 'gray' | 'yellow';
 }) {
   const colors = {
-    purple: 'bg-purple-50 text-red-600',
-    blue: 'bg-blue-50 text-red-600',
+    purple: 'bg-purple-50 text-purple-600',
+    blue: 'bg-blue-50 text-blue-600',
     red: 'bg-red-50 text-red-600',
     orange: 'bg-orange-50 text-orange-600',
     green: 'bg-green-50 text-green-600',
     gray: 'bg-gray-50 text-gray-600',
+    yellow: 'bg-yellow-50 text-yellow-600',
   };
 
   return (
@@ -609,15 +610,16 @@ function QuickActionCard({
   icon: React.ComponentType<{ className?: string }>;
   title: string;
   description: string;
-  color: 'purple' | 'blue' | 'red' | 'orange' | 'green' | 'gray';
+  color: 'purple' | 'blue' | 'red' | 'orange' | 'green' | 'gray' | 'indigo';
 }) {
   const colors = {
-    purple: 'bg-purple-50 text-red-600 group-hover:bg-red-100',
-    blue: 'bg-blue-50 text-red-600 group-hover:bg-red-100',
+    purple: 'bg-purple-50 text-purple-600 group-hover:bg-purple-100',
+    blue: 'bg-blue-50 text-blue-600 group-hover:bg-blue-100',
     red: 'bg-red-50 text-red-600 group-hover:bg-red-100',
     orange: 'bg-orange-50 text-orange-600 group-hover:bg-orange-100',
     green: 'bg-green-50 text-green-600 group-hover:bg-green-100',
     gray: 'bg-gray-50 text-gray-600 group-hover:bg-gray-100',
+    indigo: 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100',
   };
 
   return (
