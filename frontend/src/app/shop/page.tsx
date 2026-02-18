@@ -56,13 +56,13 @@ export default function ShopPage() {
   return (
     <div className="bg-gray-50 min-h-screen">
       {/* Hero Section */}
-      <section className="bg-gradient-to-br from-pink-500 to-rose-500 text-white py-16">
+      <section className="bg-gradient-to-r from-red-700 to-red-500 text-white py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-3xl">
             <h1 className="text-4xl md:text-5xl font-bold mb-4">
               Shop Direct
             </h1>
-            <p className="text-xl text-pink-100 mb-6">
+            <p className="text-xl text-red-100 mb-6">
               Discover online exclusive phone variants you won&apos;t find anywhere else. 
               Limited stock, exclusive models, direct to your doorstep.
             </p>
@@ -72,25 +72,10 @@ export default function ShopPage() {
               <div className="flex items-center gap-3 mb-3">
                 <span className="font-semibold text-lg">Online Exclusives Only</span>
               </div>
-              <p className="text-pink-100">
+              <p className="text-red-100">
                 We specialize in rare color options, special editions, and region-exclusive models 
                 that are hard to find in regular stores.
               </p>
-            </div>
-
-            <div className="flex flex-wrap gap-4">
-              <div className="flex items-center gap-2 bg-white/20 backdrop-blur-sm px-4 py-2 rounded-lg">
-                <TruckIcon className="w-5 h-5" />
-                <span>Fast Delivery</span>
-              </div>
-              <div className="flex items-center gap-2 bg-white/20 backdrop-blur-sm px-4 py-2 rounded-lg">
-                <ShieldCheckIcon className="w-5 h-5" />
-                <span>Genuine Products</span>
-              </div>
-              <div className="flex items-center gap-2 bg-white/20 backdrop-blur-sm px-4 py-2 rounded-lg">
-                <SparklesIcon className="w-5 h-5" />
-                <span>Exclusive Stock</span>
-              </div>
             </div>
           </div>
         </div>
@@ -109,7 +94,7 @@ export default function ShopPage() {
                 placeholder="Search phones..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-transparent bg-white"
+                className="w-full pl-12 pr-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-transparent bg-white"
               />
             </div>
 
@@ -118,7 +103,7 @@ export default function ShopPage() {
               onClick={() => setShowUniqueOnly(!showUniqueOnly)}
               className={`flex items-center gap-2 px-6 py-3 rounded-xl border-2 transition-all ${
                 showUniqueOnly
-                  ? 'border-pink-500 bg-pink-50 text-pink-700'
+                  ? 'border-red-500 bg-red-50 text-red-700'
                   : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
               }`}
             >
@@ -132,7 +117,7 @@ export default function ShopPage() {
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-pink-500 focus:border-transparent bg-white"
+                className="px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-red-500 focus:border-transparent bg-white"
               >
                 <option value="newest">Newest First</option>
                 <option value="price-low">Price: Low to High</option>
@@ -175,8 +160,8 @@ export default function ShopPage() {
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid md:grid-cols-3 gap-8">
             <div className="text-center">
-              <div className="w-16 h-16 bg-pink-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                <SparklesIcon className="w-8 h-8 text-pink-600" />
+              <div className="w-16 h-16 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <SparklesIcon className="w-8 h-8 text-red-600" />
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-2">Unique Selection</h3>
               <p className="text-gray-600">
@@ -184,8 +169,8 @@ export default function ShopPage() {
               </p>
             </div>
             <div className="text-center">
-              <div className="w-16 h-16 bg-pink-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                <ShieldCheckIcon className="w-8 h-8 text-pink-600" />
+              <div className="w-16 h-16 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <ShieldCheckIcon className="w-8 h-8 text-red-600" />
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-2">100% Genuine</h3>
               <p className="text-gray-600">
@@ -193,8 +178,8 @@ export default function ShopPage() {
               </p>
             </div>
             <div className="text-center">
-              <div className="w-16 h-16 bg-pink-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
-                <TruckIcon className="w-8 h-8 text-pink-600" />
+              <div className="w-16 h-16 bg-red-100 rounded-2xl flex items-center justify-center mx-auto mb-4">
+                <TruckIcon className="w-8 h-8 text-red-600" />
               </div>
               <h3 className="text-xl font-bold text-gray-900 mb-2">Fast Delivery</h3>
               <p className="text-gray-600">
