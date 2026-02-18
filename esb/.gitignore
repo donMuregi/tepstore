@@ -1,0 +1,42 @@
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+
+# Build
+target/
+build/
+dist/
+*.class
+*.jar
+*.war
+*.ear
+
+# Dependencies
+node_modules/
+*.lock
+*.log
+
+# Environment
+env/
+.env
+.env.local
+*.properties
+!application.properties
+
+# OS
+Thumbs.db
+.DS_Store
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+
+# ESB specific
+work/
+*.wsdl
+*.xsd
