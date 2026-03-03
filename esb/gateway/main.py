@@ -46,7 +46,7 @@ REQUEST_LATENCY = Histogram(
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Manage startup and shutdown lifecycle."""
+    # Manage startup and shutdown lifecycle.
     logger.info("Enterprise Service Bus starting up...")
 
     # Initialise shared singletons
@@ -132,7 +132,7 @@ async def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Security(security),
     request: Request = None,
 ) -> Dict[str, Any]:
-    """Validate ESB gateway bearer token."""
+    # Validate ESB gateway bearer token.
     if not credentials:
         raise HTTPException(status_code=401, detail="Authorization header required")
     auth = AuthMiddleware(settings.jwt_secret)
@@ -140,12 +140,12 @@ async def get_current_user(
 
 
 
-router = ESBRouter(prefix="/api/v1")
+router = ESBRouter(prefix="/api")
 
 
 @app.get("/health", tags=["Operations"])
 async def health_check(request: Request):
-    """Gateway liveness/readiness probe."""
+    # Gateway liveness/readiness probe.
     lb: LoadBalancer = request.app.state.load_balancer
     return {
         "status": "healthy",
@@ -160,7 +160,7 @@ async def metrics():
     return Response(generate_latest(), media_type="text/plain")
 
 
-@app.post("/api/v1/purchase/initiate", tags=["Purchase Flow"])
+@app.post("/api/purchase/initiate", tags=["Purchase Flow"])
 async def initiate_purchase(
     payload: Dict[str, Any],
     request: Request,
@@ -179,7 +179,7 @@ async def initiate_purchase(
     return JSONResponse(content=result)
 
 
-@app.get("/api/v1/purchase/status/{transaction_id}", tags=["Purchase Flow"])
+@app.get("/api/purchase/status/{transaction_id}", tags=["Purchase Flow"])
 async def purchase_status(
     transaction_id: str,
     request: Request,
@@ -190,14 +190,14 @@ async def purchase_status(
     return await orchestrator.get_transaction_status(transaction_id)
 
 
-@app.post("/api/v1/mpesa/callback", tags=["M-Pesa"])
+@app.post("/api/mpesa/callback", tags=["M-Pesa"])
 async def mpesa_callback(payload: Dict[str, Any], request: Request):
     # M-Pesa payment gateway callback endpoint (no auth — whitelisted IP)
     orchestrator: PurchaseOrchestrator = request.app.state.orchestrator
     return await orchestrator.handle_mpesa_callback(payload)
 
 
-@app.get("/api/v1/wallet/{user_id}", tags=["Wallet"])
+@app.get("/api/wallet/{user_id}", tags=["Wallet"])
 async def get_wallet(
     user_id: str,
     request: Request,
@@ -210,14 +210,14 @@ async def get_wallet(
 
 # Load Balancer
 
-@app.get("/api/v1/admin/lb/status", tags=["Admin"])
+@app.get("/api/admin/lb/status", tags=["Admin"])
 async def lb_status(request: Request, user: Dict = Depends(get_current_user)):
     """Load balancer status and instance weights."""
     lb: LoadBalancer = request.app.state.load_balancer
     return lb.get_detailed_status()
 
 
-@app.post("/api/v1/admin/lb/drain/{instance_id}", tags=["Admin"])
+@app.post("/api/admin/lb/drain/{instance_id}", tags=["Admin"])
 async def drain_instance(
     instance_id: str,
     request: Request,

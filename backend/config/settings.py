@@ -147,7 +147,7 @@ CACHE_TIMEOUTS = {
 # CORS settings - Restrict to specific origins only
 CORS_ALLOWED_ORIGINS = os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000').split(',')
 CORS_ALLOW_CREDENTIALS = True
-CORS_ALLOW_ALL_ORIGINS = False  # Never allow all origins in production
+CORS_ALLOW_ALL_ORIGINS = True  # Never allow all origins in production
 
 # Only allow specific HTTP methods
 CORS_ALLOW_METHODS = [

@@ -32,7 +32,8 @@ class ChoiceBankClient:
     ) -> Dict[str, Any]:
         
         instance = self._lb.get_instance(SERVICE)
-        url = f"{instance.base_url}/api/v1/kyc/verify"
+        # url = f"{instance.base_url}/api/v1/kyc/verify"
+        url = f"{instance.base_url}/onboarding/submitOnboardingRequest"
         body = {
             "user_id": user_id,
             "id_number": id_number,
