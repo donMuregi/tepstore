@@ -8,6 +8,7 @@ from .views import (
     FundraiserViewSet, EducationTabletViewSet, TabletSoftwareListView,
     SchoolTabletOrderViewSet, DLightDeviceViewSet, DLightApplicationViewSet,
     CartView, CartItemView, OrderViewSet,
+    MpesaCallbackView, MpesaPaymentStatusView, MpesaRetryView,
     HeroSlideListView, TradeInRequestView, EmployerListView, BankListView, SchoolListView, PolicyDetailView,
     # Agent Portal (Legacy)
     AgentRegisterView, AgentLoginView, AgentProfileView, AgentDashboardView, LeadViewSet,
@@ -90,6 +91,11 @@ urlpatterns = [
     
     # Trade-In
     path('trade-in-requests/', TradeInRequestView.as_view(), name='trade-in-requests'),
+    
+    # M-Pesa Payments
+    path('payments/mpesa/callback/', MpesaCallbackView.as_view(), name='mpesa-callback'),
+    path('payments/status/<uuid:order_id>/', MpesaPaymentStatusView.as_view(), name='payment-status'),
+    path('payments/mpesa/retry/<uuid:order_id>/', MpesaRetryView.as_view(), name='mpesa-retry'),
     
     # Policies
     path('policies/<str:policy_type>/', PolicyDetailView.as_view(), name='policy-detail'),

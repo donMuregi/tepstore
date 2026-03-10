@@ -1,17 +1,20 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useStore } from '@/lib/store-context';
-import { cartAPI, ordersAPI, CartItem } from '@/lib/api';
+import { cartAPI, ordersAPI, paymentsAPI, CartItem } from '@/lib/api';
 import {
   TruckIcon,
   ShieldCheckIcon,
   CreditCardIcon,
   CheckCircleIcon,
-  ArrowLeftIcon
+  ArrowLeftIcon,
+  PhoneIcon,
+  ArrowPathIcon,
+  XCircleIcon,
 } from '@heroicons/react/24/outline';
 
 interface DeliveryForm {
@@ -22,6 +25,8 @@ interface DeliveryForm {
   address: string;
   notes: string;
   agent_code: string;
+  payment_method: 'mpesa' | 'cash';
+  mpesa_phone: string;
 }
 
 export default function CheckoutPage() {
@@ -33,6 +38,14 @@ export default function CheckoutPage() {
   const [orderComplete, setOrderComplete] = useState(false);
   const [orderId, setOrderId] = useState<string | null>(null);
   
+  // M-Pesa payment states
+  const [awaitingPayment, setAwaitingPayment] = useState(false);
+  const [paymentStatus, setPaymentStatus] = useState<'pending' | 'paid' | 'failed' | null>(null);
+  const [mpesaReceipt, setMpesaReceipt] = useState<string | null>(null);
+  const [stkError, setStkError] = useState<string | null>(null);
+  const [retrying, setRetrying] = useState(false);
+  const pollIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  
   const [form, setForm] = useState<DeliveryForm>({
     full_name: '',
     phone_number: '',
@@ -41,6 +54,8 @@ export default function CheckoutPage() {
     address: '',
     notes: '',
     agent_code: '',
+    payment_method: 'mpesa',
+    mpesa_phone: '',
   });
 
   const [errors, setErrors] = useState<Partial<DeliveryForm>>({});
@@ -65,6 +80,10 @@ export default function CheckoutPage() {
         if (user?.email) {
           setForm(prev => ({ ...prev, email: user.email || '' }));
         }
+        // Pre-fill M-Pesa phone from user phone
+        if (user?.profile?.phone) {
+          setForm(prev => ({ ...prev, mpesa_phone: prev.mpesa_phone || user.profile.phone }));
+        }
         // Pre-fill agent code from localStorage (from affiliate link)
         const savedAgentCode = localStorage.getItem('affiliate_code');
         if (savedAgentCode) {
@@ -78,6 +97,56 @@ export default function CheckoutPage() {
     };
     fetchCart();
   }, [router, user, isAuthenticated]);
+
+  // Cleanup polling on unmount
+  useEffect(() => {
+    return () => {
+      if (pollIntervalRef.current) {
+        clearInterval(pollIntervalRef.current);
+      }
+    };
+  }, []);
+
+  // Poll for M-Pesa payment status
+  const startPolling = useCallback((orderUuid: string) => {
+    // Clear any existing interval
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+    }
+    
+    let attempts = 0;
+    const maxAttempts = 60; // Poll for up to 2 minutes (every 2 seconds)
+    
+    pollIntervalRef.current = setInterval(async () => {
+      attempts++;
+      
+      if (attempts > maxAttempts) {
+        // Stop polling after timeout
+        if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+        setPaymentStatus('failed');
+        setStkError('Payment timed out. You can retry or check your M-Pesa messages.');
+        return;
+      }
+      
+      try {
+        const status = await paymentsAPI.getStatus(orderUuid);
+        
+        if (status.payment_status === 'paid') {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          setPaymentStatus('paid');
+          setMpesaReceipt(status.mpesa_receipt_number);
+          setAwaitingPayment(false);
+          setOrderComplete(true);
+        } else if (status.payment_status === 'failed') {
+          if (pollIntervalRef.current) clearInterval(pollIntervalRef.current);
+          setPaymentStatus('failed');
+          setStkError('Payment was cancelled or failed. You can retry.');
+        }
+      } catch (error) {
+        console.error('Error polling payment status:', error);
+      }
+    }, 2000);
+  }, []);
 
   const subtotal = cartItems.reduce(
     (sum, item) => sum + parseFloat(item.total_price),
@@ -108,6 +177,15 @@ export default function CheckoutPage() {
     if (!form.address.trim()) {
       newErrors.address = 'Address is required';
     }
+    // M-Pesa phone validation
+    if (form.payment_method === 'mpesa') {
+      const mpesaNum = form.mpesa_phone || form.phone_number;
+      if (!mpesaNum.trim()) {
+        newErrors.mpesa_phone = 'M-Pesa phone number is required';
+      } else if (!/^[\d+\-\s()]+$/.test(mpesaNum)) {
+        newErrors.mpesa_phone = 'Invalid phone number';
+      }
+    }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
@@ -119,7 +197,13 @@ export default function CheckoutPage() {
     if (!validateForm()) return;
 
     setSubmitting(true);
+    setStkError(null);
+    
     try {
+      const mpesaPhone = form.payment_method === 'mpesa' 
+        ? (form.mpesa_phone || form.phone_number) 
+        : '';
+      
       const orderData = {
         full_name: form.full_name,
         email: form.email,
@@ -127,6 +211,8 @@ export default function CheckoutPage() {
         town: form.town,
         address: form.address,
         agent_code: form.agent_code || '',
+        payment_method: form.payment_method,
+        mpesa_phone: mpesaPhone,
       };
       
       const order = await ordersAPI.create(orderData, token || undefined);
@@ -134,12 +220,54 @@ export default function CheckoutPage() {
       await cartAPI.clear(savedToken || undefined);
       await refreshCart();
       setOrderId(order.order_id);
-      setOrderComplete(true);
+      
+      if (form.payment_method === 'mpesa') {
+        // Check if STK Push was initiated
+        if (order.stk_push?.success) {
+          // STK Push sent — show waiting screen and start polling
+          setAwaitingPayment(true);
+          setPaymentStatus('pending');
+          startPolling(order.order_id);
+        } else {
+          // STK Push failed — show error but order is created
+          setAwaitingPayment(true);
+          setPaymentStatus('failed');
+          setStkError(order.stk_push?.error || 'Failed to send M-Pesa prompt. You can retry below.');
+        }
+      } else {
+        // Cash on delivery — go straight to confirmation
+        setOrderComplete(true);
+      }
     } catch (error) {
       console.error('Error creating order:', error);
       alert('Failed to create order. Please try again.');
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleRetryMpesa = async () => {
+    if (!orderId) return;
+    setRetrying(true);
+    setStkError(null);
+    setPaymentStatus('pending');
+    
+    try {
+      const phone = form.mpesa_phone || form.phone_number;
+      const result = await paymentsAPI.retryMpesa(orderId, phone);
+      
+      if (result.stk_push?.success) {
+        startPolling(orderId);
+      } else {
+        setPaymentStatus('failed');
+        setStkError(result.stk_push?.error || 'Failed to send M-Pesa prompt. Please try again.');
+      }
+    } catch (error) {
+      console.error('Retry failed:', error);
+      setStkError('Failed to retry payment. Please try again.');
+      setPaymentStatus('failed');
+    } finally {
+      setRetrying(false);
     }
   };
 
@@ -179,6 +307,103 @@ export default function CheckoutPage() {
     );
   }
 
+  if (awaitingPayment) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center py-16">
+        <div className="max-w-lg mx-auto px-4 text-center">
+          <div className="bg-white rounded-3xl p-8 shadow-sm">
+            {paymentStatus === 'pending' && (
+              <>
+                {/* Animated phone icon */}
+                <div className="relative w-24 h-24 mx-auto mb-6">
+                  <div className="absolute inset-0 bg-green-100 rounded-full animate-ping opacity-30" />
+                  <div className="relative w-24 h-24 bg-green-100 rounded-full flex items-center justify-center">
+                    <PhoneIcon className="w-12 h-12 text-green-600 animate-bounce" />
+                  </div>
+                </div>
+                <h1 className="text-2xl font-bold text-gray-900 mb-3">Check Your Phone</h1>
+                <p className="text-gray-600 mb-2">
+                  We&apos;ve sent an M-Pesa payment request to
+                </p>
+                <p className="text-lg font-bold text-green-700 mb-4">
+                  {form.mpesa_phone || form.phone_number}
+                </p>
+                <p className="text-gray-500 text-sm mb-6">
+                  Enter your M-Pesa PIN to complete the payment of{' '}
+                  <span className="font-semibold text-gray-900">Ksh {total.toLocaleString()}</span>
+                </p>
+                
+                {/* Loading indicator */}
+                <div className="flex items-center justify-center gap-3 text-gray-500 mb-8">
+                  <div className="w-5 h-5 border-2 border-green-500 border-t-transparent rounded-full animate-spin" />
+                  <span className="text-sm">Waiting for payment confirmation...</span>
+                </div>
+                
+                <div className="bg-green-50 rounded-xl p-4 border border-green-200 text-left">
+                  <p className="text-green-800 text-sm font-medium mb-2">💡 Tips</p>
+                  <ul className="text-green-700 text-sm space-y-1">
+                    <li>• Check your phone for the M-Pesa prompt</li>
+                    <li>• Enter your M-Pesa PIN to pay</li>
+                    <li>• Do not close this page</li>
+                  </ul>
+                </div>
+              </>
+            )}
+
+            {paymentStatus === 'failed' && (
+              <>
+                <XCircleIcon className="w-20 h-20 text-red-400 mx-auto mb-6" />
+                <h1 className="text-2xl font-bold text-gray-900 mb-3">Payment Not Completed</h1>
+                <p className="text-gray-600 mb-6">
+                  {stkError || 'The M-Pesa payment was not completed.'}
+                </p>
+                
+                {orderId && (
+                  <p className="text-sm text-gray-500 mb-6">
+                    Order <span className="font-bold text-blue-600">{orderId}</span> has been saved.
+                  </p>
+                )}
+
+                <div className="space-y-3">
+                  <button
+                    onClick={handleRetryMpesa}
+                    disabled={retrying}
+                    className="w-full bg-green-600 text-white py-4 rounded-xl font-semibold hover:bg-green-700 transition-colors disabled:opacity-50 flex items-center justify-center gap-2"
+                  >
+                    {retrying ? (
+                      <>
+                        <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Sending...
+                      </>
+                    ) : (
+                      <>
+                        <ArrowPathIcon className="w-5 h-5" />
+                        Retry M-Pesa Payment
+                      </>
+                    )}
+                  </button>
+                  
+                  <button
+                    onClick={() => {
+                      setAwaitingPayment(false);
+                      setOrderComplete(true);
+                    }}
+                    className="w-full border border-gray-200 text-gray-700 py-4 rounded-xl font-semibold hover:bg-gray-50 transition-colors"
+                  >
+                    Continue Without Payment
+                  </button>
+                  <p className="text-xs text-gray-400">
+                    You can pay later via M-Pesa from your order details page.
+                  </p>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (orderComplete) {
     return (
       <div className="min-h-screen bg-gray-50 flex items-center justify-center py-16">
@@ -191,9 +416,42 @@ export default function CheckoutPage() {
               <span className="font-semibold">{form.email}</span>
             </p>
             {orderId && (
-              <p className="text-lg text-gray-900 mb-8">
+              <p className="text-lg text-gray-900 mb-4">
                 Order Number: <span className="font-bold text-blue-600">{orderId}</span>
               </p>
+            )}
+            
+            {/* M-Pesa Payment Receipt */}
+            {paymentStatus === 'paid' && mpesaReceipt && (
+              <div className="bg-green-50 rounded-xl p-4 mb-4 border border-green-200">
+                <p className="text-green-800 font-medium flex items-center justify-center gap-2">
+                  <CheckCircleIcon className="w-5 h-5" />
+                  Paid via M-Pesa
+                </p>
+                <p className="text-green-700 text-sm mt-1">
+                  Receipt: <span className="font-mono font-bold">{mpesaReceipt}</span>
+                </p>
+              </div>
+            )}
+            
+            {/* Pending M-Pesa payment notice */}
+            {form.payment_method === 'mpesa' && paymentStatus !== 'paid' && (
+              <div className="bg-yellow-50 rounded-xl p-4 mb-4 border border-yellow-200">
+                <p className="text-yellow-800 font-medium">Payment Pending</p>
+                <p className="text-yellow-700 text-sm mt-1">
+                  Your order is saved. You can complete M-Pesa payment from your order details page.
+                </p>
+              </div>
+            )}
+            
+            {/* Cash on delivery notice */}
+            {form.payment_method === 'cash' && (
+              <div className="bg-blue-50 rounded-xl p-4 mb-4 border border-blue-200">
+                <p className="text-blue-800 font-medium">Pay on Delivery</p>
+                <p className="text-blue-700 text-sm mt-1">
+                  Pay with M-Pesa or cash when your order arrives.
+                </p>
+              </div>
             )}
             
             <div className="bg-gray-50 rounded-xl p-6 mb-8 text-left">
@@ -360,17 +618,104 @@ export default function CheckoutPage() {
                 </div>
               </div>
 
-              {/* Payment Info (placeholder) */}
+              {/* Payment Method Selection */}
               <div className="bg-white rounded-2xl p-6 shadow-sm">
                 <h2 className="text-xl font-bold text-gray-900 mb-6 flex items-center gap-2">
                   <CreditCardIcon className="w-6 h-6 text-blue-600" />
                   Payment Method
                 </h2>
-                <div className="bg-blue-50 rounded-xl p-4 border border-blue-200">
-                  <p className="text-blue-800 font-medium">Pay on Delivery</p>
-                  <p className="text-blue-600 text-sm mt-1">
-                    Pay with M-Pesa or cash when your order arrives
-                  </p>
+                
+                <div className="space-y-3">
+                  {/* M-Pesa Option */}
+                  <label
+                    className={`flex items-start gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                      form.payment_method === 'mpesa'
+                        ? 'border-green-500 bg-green-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="payment_method"
+                      value="mpesa"
+                      checked={form.payment_method === 'mpesa'}
+                      onChange={() => setForm({ ...form, payment_method: 'mpesa' })}
+                      className="mt-1 w-4 h-4 text-green-600 focus:ring-green-500"
+                    />
+                    <div className="flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="font-semibold text-gray-900">M-Pesa</span>
+                        <span className="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-medium">
+                          Recommended
+                        </span>
+                      </div>
+                      <p className="text-sm text-gray-500 mt-1">
+                        Pay instantly via M-Pesa STK Push. You&apos;ll receive a prompt on your phone.
+                      </p>
+                      
+                      {/* M-Pesa Phone Input */}
+                      {form.payment_method === 'mpesa' && (
+                        <div className="mt-4">
+                          <label className="block text-sm font-medium text-gray-700 mb-2">
+                            M-Pesa Phone Number *
+                          </label>
+                          <div className="relative">
+                            <PhoneIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+                            <input
+                              type="tel"
+                              value={form.mpesa_phone}
+                              onChange={(e) => setForm({ ...form, mpesa_phone: e.target.value })}
+                              className={`w-full pl-10 pr-4 py-3 rounded-xl border bg-white text-gray-900 ${
+                                errors.mpesa_phone ? 'border-red-500' : 'border-gray-200'
+                              } focus:ring-2 focus:ring-green-500 focus:border-transparent`}
+                              placeholder="0712 345 678"
+                            />
+                          </div>
+                          {errors.mpesa_phone && (
+                            <p className="text-red-500 text-sm mt-1">{errors.mpesa_phone}</p>
+                          )}
+                          <p className="text-xs text-gray-400 mt-1">
+                            The Safaricom number registered for M-Pesa
+                          </p>
+                          
+                          {/* Use delivery phone checkbox */}
+                          {form.phone_number && form.mpesa_phone !== form.phone_number && (
+                            <button
+                              type="button"
+                              onClick={() => setForm({ ...form, mpesa_phone: form.phone_number })}
+                              className="text-xs text-green-600 hover:text-green-700 mt-2 underline"
+                            >
+                              Use delivery phone number ({form.phone_number})
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  </label>
+
+                  {/* Cash on Delivery Option */}
+                  <label
+                    className={`flex items-start gap-4 p-4 rounded-xl border-2 cursor-pointer transition-all ${
+                      form.payment_method === 'cash'
+                        ? 'border-blue-500 bg-blue-50'
+                        : 'border-gray-200 hover:border-gray-300'
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="payment_method"
+                      value="cash"
+                      checked={form.payment_method === 'cash'}
+                      onChange={() => setForm({ ...form, payment_method: 'cash' })}
+                      className="mt-1 w-4 h-4 text-blue-600 focus:ring-blue-500"
+                    />
+                    <div>
+                      <span className="font-semibold text-gray-900">Pay on Delivery</span>
+                      <p className="text-sm text-gray-500 mt-1">
+                        Pay with M-Pesa or cash when your order arrives.
+                      </p>
+                    </div>
+                  </label>
                 </div>
               </div>
 
@@ -451,12 +796,21 @@ export default function CheckoutPage() {
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full bg-blue-600 text-white py-4 rounded-xl font-semibold hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className={`w-full text-white py-4 rounded-xl font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 ${
+                    form.payment_method === 'mpesa' 
+                      ? 'bg-green-600 hover:bg-green-700' 
+                      : 'bg-blue-600 hover:bg-blue-700'
+                  }`}
                 >
                   {submitting ? (
                     <>
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       Processing...
+                    </>
+                  ) : form.payment_method === 'mpesa' ? (
+                    <>
+                      <PhoneIcon className="w-5 h-5" />
+                      Pay Ksh {total.toLocaleString()} with M-Pesa
                     </>
                   ) : (
                     'Place Order'
