@@ -736,18 +736,23 @@ class OrderSerializer(serializers.ModelSerializer):
         fields = [
             'id', 'order_id', 'full_name', 'email', 'phone',
             'town', 'address', 'subtotal', 'shipping_cost', 'total',
-            'status', 'payment_status', 'tracking_number',
+            'status', 'payment_status', 'payment_method',
+            'mpesa_receipt_number', 'tracking_number',
             'items', 'created_at'
         ]
-        read_only_fields = ['order_id', 'subtotal', 'total', 'status', 'payment_status', 'tracking_number']
+        read_only_fields = ['order_id', 'subtotal', 'total', 'status', 'payment_status', 'tracking_number', 'mpesa_receipt_number']
 
 
 class OrderCreateSerializer(serializers.ModelSerializer):
     agent_code = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    payment_method = serializers.ChoiceField(
+        choices=['mpesa', 'cash'], default='cash', required=False
+    )
+    mpesa_phone = serializers.CharField(max_length=15, required=False, allow_blank=True)
     
     class Meta:
         model = Order
-        fields = ['full_name', 'email', 'phone', 'town', 'address', 'agent_code']
+        fields = ['full_name', 'email', 'phone', 'town', 'address', 'agent_code', 'payment_method', 'mpesa_phone']
 
 
 # ============ TRADE-IN SERIALIZER ============

@@ -240,14 +240,13 @@ export const financingAPI = {
       token: authToken || undefined,
     });
   },
-  submitToBank: (applicationId: string) =>
-    fetchAPI<FinancingApplication>(`/financing/applications/${applicationId}/submit_to_bank/`, {
+  confirmApplication: (applicationId: string, token?: string) => {
+    const authToken = token || (typeof window !== 'undefined' ? localStorage.getItem('token') : null);
+    return fetchAPI<FinancingApplication>(`/financing/applications/${applicationId}/confirm/`, {
       method: 'POST',
-    }),
-  confirmApplication: (applicationId: string) =>
-    fetchAPI<FinancingApplication>(`/financing/applications/${applicationId}/confirm/`, {
-      method: 'POST',
-    }),
+      token: authToken || undefined,
+    });
+  },
 };
 
 // ============ EMPLOYERS ============
@@ -261,6 +260,20 @@ export interface Employer {
 
 export const employersAPI = {
   getAll: () => fetchAPI<Employer[]>('/employers/'),
+};
+
+// ============ BANKS ============
+
+export interface Bank {
+  id: number;
+  name: string;
+  code: string;
+  logo?: string;
+  branch?: string;
+}
+
+export const banksAPI = {
+  getAll: () => fetchAPI<Bank[]>('/banks/'),
 };
 
 // ============ ENTERPRISE ============
@@ -543,22 +556,54 @@ export interface Order {
   total: string;
   status: string;
   payment_status: string;
+  payment_method: string;
+  mpesa_receipt_number: string | null;
   tracking_number: string;
   items: OrderItem[];
   created_at: string;
+  stk_push?: {
+    success: boolean;
+    checkout_request_id?: string;
+    error?: string;
+  };
 }
 
 export const ordersAPI = {
   create: (data: Record<string, unknown>, token?: string) =>
-    fetchAPI<Order>('/orders/', {
+    fetchAPI<{ success: boolean; data: Order }>('/orders/', {
       method: 'POST',
       body: JSON.stringify(data),
       token,
-    }),
+    }).then(res => res.data || res as unknown as Order),
   getAll: (token: string) =>
     fetchAPI<{ results: Order[] }>('/orders/', { token }),
   get: (orderId: string, token: string) =>
     fetchAPI<Order>(`/orders/${orderId}/`, { token }),
+};
+
+// ============ PAYMENTS ============
+
+export interface PaymentStatus {
+  success: boolean;
+  payment_status: 'pending' | 'paid' | 'failed' | 'refunded';
+  payment_method: string;
+  order_status: string;
+  mpesa_receipt_number: string | null;
+}
+
+export const paymentsAPI = {
+  getStatus: (orderId: string) =>
+    fetchAPI<PaymentStatus>(`/payments/status/${orderId}/`),
+  getStatusWithStkQuery: (orderId: string) =>
+    fetchAPI<PaymentStatus>(`/payments/status/${orderId}/?check_stk=true`),
+  retryMpesa: (orderId: string, mpesaPhone?: string) =>
+    fetchAPI<{ success: boolean; stk_push: { success: boolean; checkout_request_id?: string; error?: string } }>(
+      `/payments/mpesa/retry/${orderId}/`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ mpesa_phone: mpesaPhone || '' }),
+      }
+    ),
 };
 
 // ============ AUTH ============

@@ -316,6 +316,7 @@ class FinancingApplication(models.Model):
     
     # Application status
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
+    choice_bank_reference = models.CharField(max_length=100, blank=True, null=True, help_text="Choice Bank KYC reference for status polling")
     bank_response = models.JSONField(default=dict, blank=True)
     approved_amount = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
     monthly_payment = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True)
@@ -845,6 +846,16 @@ class Order(models.Model):
     
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='pending')
     payment_status = models.CharField(max_length=20, choices=PAYMENT_STATUS, default='pending')
+    
+    # Payment tracking
+    PAYMENT_METHOD_CHOICES = [
+        ('mpesa', 'M-Pesa'),
+        ('cash', 'Cash on Delivery'),
+    ]
+    payment_method = models.CharField(max_length=20, choices=PAYMENT_METHOD_CHOICES, default='cash', blank=True)
+    mpesa_checkout_request_id = models.CharField(max_length=100, blank=True, help_text="Safaricom STK Push CheckoutRequestID")
+    mpesa_receipt_number = models.CharField(max_length=50, blank=True, help_text="M-Pesa transaction receipt number")
+    mpesa_phone = models.CharField(max_length=15, blank=True, help_text="Phone number used for M-Pesa payment")
     
     # Tracking
     tracking_number = models.CharField(max_length=100, blank=True)

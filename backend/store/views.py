@@ -1744,6 +1744,11 @@ class TepUserViewSet(viewsets.ModelViewSet):
         if status_filter:
             queryset = queryset.filter(status=status_filter)
         
+        # Apply tep_id filter if provided
+        tep_id_filter = self.request.query_params.get('tep_id')
+        if tep_id_filter:
+            queryset = queryset.filter(tep_id=tep_id_filter)
+        
         return queryset
     
     def get_serializer_class(self):

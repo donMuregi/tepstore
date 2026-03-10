@@ -67,6 +67,7 @@ export default function MSMEProductPage({ params }: Props) {
     approved: boolean;
     monthly_payment?: string;
     message?: string;
+    applicationId?: string;
   } | null>(null);
 
   useEffect(() => {
@@ -168,22 +169,15 @@ export default function MSMEProductPage({ params }: Props) {
 
       const application = await financingAPI.createApplication(formData);
       
-      // Submit to bank
-      const bankResponse = await financingAPI.submitToBank(application.application_id);
-      
-      if (bankResponse.status === 'approved') {
-        setApplicationResult({
-          approved: true,
-          monthly_payment: bankResponse.monthly_payment || undefined,
-        });
-        setApplicationStep(2);
-      } else {
-        setApplicationResult({
-          approved: false,
-          message: 'Unfortunately, your application was not approved at this time.',
-        });
-        setApplicationStep(2);
-      }
+      // Application is created with status=pending
+      // Admin will submit to Choice Bank for KYC verification later
+      // Show the pending status to customer
+      setApplicationResult({
+        approved: true,
+        applicationId: (application as { application_id: string }).application_id,
+        message: 'Your financing application has been submitted! Our team will review your KYC details and submit them to Choice Bank for verification. You can track your application status from your account.',
+      });
+      setApplicationStep(2);
     } catch (error) {
       console.error('Application error:', error);
       setApplicationResult({
@@ -672,23 +666,41 @@ export default function MSMEProductPage({ params }: Props) {
                       <div className="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-4">
                         <CheckIcon className="w-8 h-8 text-green-600" />
                       </div>
-                      <h2 className="text-2xl font-bold text-gray-900 mb-2">Congratulations!</h2>
-                      <p className="text-gray-600 mb-6">Your financing application has been approved.</p>
+                      <h2 className="text-2xl font-bold text-gray-900 mb-2">Application Submitted!</h2>
+                      <p className="text-gray-600 mb-6">{applicationResult.message}</p>
                       
-                      <div className="bg-gray-50 rounded-xl p-6 mb-6">
-                        <p className="text-gray-600 mb-1">Your monthly payment</p>
-                        <p className="text-3xl font-bold text-blue-600">
-                          {applicationResult.monthly_payment ? formatPrice(applicationResult.monthly_payment) : formatPrice(getMonthlyPayment())}
+                      {applicationResult.applicationId && (
+                        <div className="bg-gray-50 rounded-xl p-4 mb-6 text-left">
+                          <p className="text-sm text-gray-500">Application ID</p>
+                          <p className="font-mono text-sm text-gray-900">{applicationResult.applicationId}</p>
+                        </div>
+                      )}
+
+                      <div className="bg-blue-50 rounded-xl p-4 mb-6">
+                        <p className="text-sm text-blue-800">
+                          Your KYC details will be submitted to Choice Bank for verification. 
+                          You&apos;ll be notified once the review is complete.
                         </p>
-                        <p className="text-gray-500 mt-1">for {selectedPlan?.months} months</p>
                       </div>
 
-                      <button
-                        onClick={handleConfirmOrder}
-                        className="w-full py-3 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700"
-                      >
-                        Confirm & Continue
-                      </button>
+                      <div className="flex gap-3">
+                        <button
+                          onClick={() => router.push('/account')}
+                          className="flex-1 py-3 bg-blue-600 text-white font-medium rounded-xl hover:bg-blue-700"
+                        >
+                          Track in My Account
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowApplicationModal(false);
+                            setApplicationStep(1);
+                            setApplicationResult(null);
+                          }}
+                          className="flex-1 py-3 bg-gray-100 text-gray-700 font-medium rounded-xl hover:bg-gray-200"
+                        >
+                          Close
+                        </button>
+                      </div>
                     </div>
                   ) : (
                     <div className="text-center py-8">
